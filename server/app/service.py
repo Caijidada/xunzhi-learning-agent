@@ -37,10 +37,15 @@ class LearningService:
         if kind == 'regenerate' and not payload.get('fresh'):
             key = self.store.resumable_regeneration(payload) or key
         job = self.store.new_job(key, kind, payload)
-        freeze(self.store, job["id"], self._settings, kind)
-        if kind in {'prepare','regenerate'}:
-            for role in ('planner','lesson','reviewer'):
-                freeze(self.store,job['id']+':'+role,self._settings,role)
+        try:
+            freeze(self.store, job["id"], self._settings, kind)
+            if kind in {'prepare','regenerate'}:
+                for role in ('planner','lesson','reviewer'):
+                    freeze(self.store,job['id']+':'+role,self._settings,role)
+        except AppError as exc:
+            if job['status']=='queued':
+                self.store.update_job(job['id'],'failed',exc.message,error={'code':exc.code,'message':exc.message})
+            raise
         if kind in {"prepare", "regenerate"} and job["status"] in {"cancelled", "interrupted", "failed"}:
             return self.retry(job["id"])
         if job["status"] == "queued" and job["id"] not in self.tasks:
@@ -52,6 +57,8 @@ class LearningService:
         return {k: v for k, v in job.items() if k not in {"payload", "dedup_key"}}
 
     def retry(self, job_id):
+        if job_id in self.tasks and not self.tasks[job_id].done():
+            return self.public_job(self.store.job(job_id))
         job = self.store.job(job_id)
         if job["status"] not in {"failed", "interrupted", "cancelled"}:
             return self.public_job(job)

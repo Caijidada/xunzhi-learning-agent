@@ -27,3 +27,17 @@ def test_resume_preserves_model_without_persisting_secret(monkeypatch, tmp_path)
         raw = db.execute('SELECT config FROM model_runs WHERE job_id=?', ('job1',)).fetchone()[0]
     assert 'default-secret' not in raw
     assert json.loads(raw)['credential'] == 'LLM_API_KEY'
+
+
+def test_local_settings_mask_keys_and_require_new_destination_key(tmp_path):
+    import pytest
+    from server.app.model_settings import ModelSettings, ModelConfig
+    from server.app.domain import AppError
+    registry = ModelSettings(Settings(tmp_path, 'original'))
+    result = registry.save('lesson', ModelConfig(model='custom', base_url='https://example.com/v1', api_key='private-key'))
+    assert 'private-key' not in json.dumps(result)
+    assert registry.path.stat().st_mode & 0o777 == 0o600
+    registry.save('lesson', ModelConfig(model='new-model', base_url='https://example.com/v1'))
+    assert registry.resolve('lesson').api_key == 'private-key'
+    with pytest.raises(AppError):
+        registry.save('lesson', ModelConfig(model='new-model', base_url='https://other.example/v1'))

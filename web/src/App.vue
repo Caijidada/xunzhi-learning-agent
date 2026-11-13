@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from 'vue'
 import { BookOpen, ArrowUpRight, ArrowRight, ChevronRight, ChevronDown, Plus, Upload, X, Sparkles, Clock3, Bookmark, Check, MessageCircle, Send, FileText, Settings2, CircleHelp, Layers3, Leaf, Library, History, RotateCcw, LoaderCircle, PanelLeftClose, Menu, Quote, Lightbulb, SlidersHorizontal } from '@lucide/vue'
+import ModelSettings from './components/ModelSettings.vue'
+import { api } from './api'
 import KnowledgeBlock from './components/KnowledgeBlock.vue'
 import ReviewCard from './components/ReviewCard.vue'
 import SceneDialog from './components/SceneDialog.vue'
@@ -151,7 +153,7 @@ function formatTime(t:number){return new Date(t*1000).toLocaleString('zh-CN',{mo
 
     <div v-if="source" class="modal-backdrop source-backdrop" @click.self="source=null"><section class="source-drawer" role="dialog" aria-modal="true" aria-label="原文出处"><div class="drawer-heading"><span><BookOpen :size="19"/>原文出处</span><button class="icon-btn" @click="source=null" aria-label="关闭出处"><X :size="19"/></button></div><span class="pill">{{course?.demo?'自编体验材料':`文件第 ${source.page+1} 页`}}</span><h2>{{source.title}}</h2><p class="source-document">{{course?.document.title}}</p><blockquote>{{source.text}}</blockquote><a v-if="!course?.demo" class="button primary" :href="`/api/documents/${course?.document_id}/file#page=${source.page+1}`" target="_blank" rel="noopener">打开 PDF 原页 <ArrowUpRight :size="16"/></a><p v-else class="source-note">这段内容为项目内置示例，不是你上传的教材摘录。</p></section></div>
 
-    <div v-if="showSettings" class="modal-backdrop" @click.self="showSettings=false"><section class="modal settings-modal" role="dialog" aria-modal="true" aria-label="模型连接设置"><button class="modal-close icon-btn" @click="showSettings=false" aria-label="关闭"><X :size="20"/></button><span class="round-icon"><SlidersHorizontal :size="25"/></span><h2>连接你的学习伙伴</h2><p>已为 DeepSeek 准备好接口。密钥通过本机配置读取，不会发送给前端。</p><div class="setting-row"><span>模型</span><strong>{{health.model}}</strong></div><div class="setting-row"><span>连接状态</span><strong>{{health.model_configured?'已配置，调用时验证':'等待密钥'}}</strong></div><div class="config-instructions"><p>在项目根目录复制 <code>.env.example</code> 为 <code>.env</code>，填写：</p><pre>LLM_API_KEY=你的 DeepSeek 密钥</pre><p>保存后重启后端，再刷新页面。示例材料和已保存进度会保留。</p></div><button class="button primary" @click="showSettings=false">知道了 <Check :size="16"/></button></section></div>
+    <ModelSettings v-if="showSettings" @close="showSettings=false" @saved="api<typeof health>('/health').then(value=>health=value)"/>
 
   </div>
 </template>

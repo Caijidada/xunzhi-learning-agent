@@ -26,15 +26,24 @@ def freeze(store, job_id, settings, kind):
         if row:
             config = json.loads(row[0])
         else:
-            selected = role_settings(settings, role)
+            from .model_settings import ModelSettings
+            registry = ModelSettings(settings)
+            selected = registry.resolve(role)
             endpoint = urlsplit(selected.base_url)
             if endpoint.scheme not in {"http", "https"} or not endpoint.hostname or endpoint.username or endpoint.password or endpoint.query or endpoint.fragment:
                 raise AppError("模型地址须为不含凭据和查询参数的 HTTP(S) 地址", "MODEL_CONFIG_INVALID", 400)
             # Only a credential reference is persisted; credentials may be rotated.
             credential = f'LLM_{role.upper()}_API_KEY' if os.getenv(f'LLM_{role.upper()}_API_KEY') else 'LLM_API_KEY'
+            if role in registry.read(): credential = 'local:' + role
             config = dict(model=selected.model, base_url=selected.base_url,
                           timeout=selected.timeout, credential=credential)
             db.execute('INSERT INTO model_runs VALUES (?, ?)', (job_id, json.dumps(config)))
+    if config['credential'].startswith('local:'):
+        from .model_settings import ModelSettings
+        current = ModelSettings(settings).resolve(config['credential'].split(':',1)[1])
+        if current.base_url != config['base_url']:
+            raise AppError('此任务的服务地址已更改，请恢复原配置后续做', 'MODEL_CONFIG_CHANGED', 409)
+        return replace(settings, model=config['model'], base_url=config['base_url'], timeout=config['timeout'], api_key=current.api_key)
     key = (os.getenv(config['credential']) or '') if config['credential'] != 'LLM_API_KEY' else settings.api_key
     if config['credential'] != 'LLM_API_KEY' and not key:
         raise AppError('此任务使用的模型密钥配置已移除，请恢复该配置后重试', 'MODEL_NOT_CONFIGURED', 503)

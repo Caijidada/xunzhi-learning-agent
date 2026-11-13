@@ -9,6 +9,9 @@ from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from .config import Settings, ROOT
 from .model_routing import role_settings
+from .model_settings import ModelSettings, ModelConfig, ROLES
+from .provider import ModelGateway
+from pydantic import BaseModel
 from .store import Store, uid
 from .service import LearningService
 from .demo import seed_demo
@@ -35,9 +38,27 @@ def create_app(settings=None, gateway=None):
     async def handle_error(request, exc):
         return JSONResponse(status_code=exc.status, content={"error": {"code": exc.code, "message": exc.message}})
 
+    registry = ModelSettings(settings)
+
+    @app.get('/api/model-settings')
+    def model_settings():
+        return registry.public()
+
+    @app.put('/api/model-settings/{role}')
+    def save_model_settings(role: str, config: ModelConfig):
+        return registry.save(role, config)
+
+    @app.post('/api/model-settings/{role}/test')
+    async def test_model_settings(role: str):
+        if role not in ROLES: raise AppError('未知任务角色')
+        class Probe(BaseModel):
+            ok: bool
+        value, metrics = await ModelGateway(registry.resolve(role)).generate('连接测试：返回 {"ok":true}', {}, Probe)
+        return {'ok': value['ok'], 'metrics': metrics}
+
     @app.get("/api/health")
     def health():
-        return {"ok": True, "api_revision": "learning-scenes-v1", "model_configured": settings.configured, "model": settings.model,
+        return {"ok": True, "api_revision": "learning-scenes-v1", "model_configured": any(registry.resolve(r).configured for r in ROLES), "model": registry.resolve("lesson").model,
                 "provider": "DeepSeek" if "deepseek" in settings.base_url else "兼容接口"}
 
     @app.get("/api/courses")
@@ -71,7 +92,7 @@ def create_app(settings=None, gateway=None):
     @app.post('/api/courses/{course_id}/units/{unit_id}/regenerate', status_code=202)
     async def regenerate(course_id: str, unit_id: str, req: RegenerateRequest):
         store.unit(course_id, unit_id)
-        if not role_settings(settings, 'lesson').configured:
+        if not registry.resolve('lesson').configured:
             raise AppError('请先配置模型', 'MODEL_NOT_CONFIGURED', 503)
         return service.submit(f'regenerate:{course_id}:{unit_id}:{req.request_id}', 'regenerate',
                               {'course_id': course_id, 'unit_id': unit_id, 'expected_revision': req.expected_revision, 'depth': req.depth})
@@ -88,7 +109,7 @@ def create_app(settings=None, gateway=None):
     @app.post('/api/courses/{course_id}/curriculum', status_code=202)
     async def curriculum(course_id: str):
         store.get('courses', course_id)
-        if not role_settings(settings, 'planner').configured:
+        if not registry.resolve('planner').configured:
             raise AppError('请先配置模型，再结合原文优化学习路径', 'MODEL_NOT_CONFIGURED', 503)
         return service.submit(f'curriculum:{course_id}:v1', 'curriculum', {'course_id': course_id})
 

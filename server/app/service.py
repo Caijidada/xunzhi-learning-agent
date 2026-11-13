@@ -1,6 +1,7 @@
 import asyncio
 from contextvars import ContextVar
 from .model_routing import freeze
+from .usage import UsageLedger, run_identity
 import time
 from pathlib import Path
 from .store import Store, uid
@@ -20,6 +21,7 @@ class LearningService:
         self._settings, self.store = settings, store
         self._gateway = gateway
         self._run = ContextVar("model_run", default=None)
+        self.ledger = UsageLedger(store)
         self.tasks: dict[str, asyncio.Task] = {}
 
     @property
@@ -28,7 +30,7 @@ class LearningService:
 
     @property
     def gateway(self):
-        return self._gateway or ModelGateway(self.settings)
+        return self._gateway or ModelGateway(self.settings, ledger=self.ledger)
 
     def submit(self, key, kind, payload):
         if kind == 'regenerate':
@@ -76,6 +78,7 @@ class LearningService:
         job = self.store.job(job_id)
         self.store.update_job(job_id, "running", "正在准备")
         token = None
+        usage_token = run_identity.set((job_id, job["kind"]))
         try:
             token = self._run.set(freeze(self.store, job_id, self._settings, job["kind"]))
             handler = {"import": self._import, "prepare": self._prepare, "tutor": self._tutor, "curriculum": self._curriculum, "regenerate": self._regenerate}[job["kind"]]
@@ -90,6 +93,7 @@ class LearningService:
             # Keep provider/private document data out of logs and public error messages.
             self.store.update_job(job_id, "failed", "处理暂时失败，可重试；已有内容已保留", error={"code": "TASK_FAILED", "message": "处理失败"})
         finally:
+            run_identity.reset(usage_token)
             if token is not None:
                 self._run.reset(token)
             self.tasks.pop(job_id, None)

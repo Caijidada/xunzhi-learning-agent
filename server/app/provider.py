@@ -36,9 +36,10 @@ def structure_issue(error):
 
 
 class ModelGateway:
-    def __init__(self, settings: Settings, transport=None):
+    def __init__(self, settings: Settings, transport=None, ledger=None):
         self.settings = settings
         self.transport = transport
+        self.ledger = ledger
 
     async def generate(self, instruction, context, schema):
         if not self.settings.configured:
@@ -54,8 +55,9 @@ class ModelGateway:
                 if "deepseek.com" in self.settings.base_url:
                     payload["thinking"] = {"type": "disabled"}
                 try:
-                    response = await client.post(self.settings.base_url + "/chat/completions", json=payload,
-                                                 headers={"Authorization": f"Bearer {self.settings.api_key}"})
+                    headers={"Authorization": f"Bearer {self.settings.api_key}"}
+                    url=self.settings.base_url + "/chat/completions"
+                    response = await self.ledger.request(client,url,payload,headers) if self.ledger else await client.post(url,json=payload,headers=headers)
                 except (httpx.TimeoutException, httpx.NetworkError) as exc:
                     raise AppError("模型连接超时或网络不可用，已保存的内容不会丢失", "MODEL_UNAVAILABLE", 503) from exc
                 if response.status_code in (401, 403):

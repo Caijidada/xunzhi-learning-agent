@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, ConfigDict
 from .domain import AppError
 from .model_routing import freeze
 from .provider import ModelGateway
+from .usage import run_identity
 
 class Objective(BaseModel):
     model_config = ConfigDict(extra='forbid')
@@ -47,11 +48,12 @@ async def role_call(service, job_id, role, instruction, context, schema, label):
         raise AppError('本任务已达到 120 次角色调用上限，请缩小学习单元后重试','TASK_BUDGET_EXCEEDED',409)
     settings = freeze(service.store, job_id+':'+role, service._settings, role)
     service.store.update_job(job_id,'running',label)
-    gateway = service._gateway or ModelGateway(settings)
+    gateway = service._gateway or ModelGateway(settings, ledger=service.ledger)
     started = time.monotonic()
     with service.store.connection() as db:
         db.execute('CREATE TABLE IF NOT EXISTS agent_calls(id INTEGER PRIMARY KEY,job_id TEXT,role TEXT,model TEXT,status TEXT,duration_ms INTEGER,metrics TEXT)')
         call_id = db.execute('INSERT INTO agent_calls(job_id,role,model,status) VALUES(?,?,?,?)',(job_id,role,settings.model,'running')).lastrowid
+    usage_token=run_identity.set((job_id,role))
     try:
         value, metrics = await gateway.generate(instruction,context,schema)
         value = schema.model_validate(value).model_dump()
@@ -70,5 +72,6 @@ async def role_call(service, job_id, role, instruction, context, schema, label):
         status='failed';metrics={'usage':None}
         raise
     finally:
+        run_identity.reset(usage_token)
         with service.store.connection() as db:
             db.execute('UPDATE agent_calls SET status=?,duration_ms=?,metrics=? WHERE id=?',(status,round((time.monotonic()-started)*1000),json.dumps(metrics),call_id))

@@ -12,6 +12,8 @@ from .config import Settings, ROOT
 from .model_routing import role_settings
 from .model_settings import ModelSettings, ModelConfig, ROLES
 from .provider import ModelGateway
+from .usage import Budget, run_identity
+import uuid
 from pydantic import BaseModel
 from .store import Store, uid
 from .service import LearningService
@@ -54,7 +56,11 @@ def create_app(settings=None, gateway=None):
         if role not in ROLES: raise AppError('未知任务角色')
         class Probe(BaseModel):
             ok: bool
-        value, metrics = await ModelGateway(registry.resolve(role)).generate('连接测试：返回 {"ok":true}', {}, Probe)
+        token=run_identity.set((str(uuid.uuid4()),role))
+        try:
+            value, metrics = await ModelGateway(registry.resolve(role),ledger=service.ledger).generate('连接测试：返回 {"ok":true}', {}, Probe)
+        finally:
+            run_identity.reset(token)
         return {'ok': value['ok'], 'metrics': metrics}
 
     @app.get("/api/health")
@@ -81,6 +87,14 @@ def create_app(settings=None, gateway=None):
     @app.post('/api/data/restore/{filename}')
     def restore_learning(filename: str):
         return restore(store,settings.data_dir/'backups',filename)
+
+    @app.get('/api/usage-ledger')
+    def usage_ledger():
+        return service.ledger.report()
+
+    @app.put('/api/usage-budget')
+    def usage_budget(config: Budget):
+        return service.ledger.save(config)
 
     @app.get('/api/data/usage')
     def model_usage():

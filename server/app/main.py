@@ -14,6 +14,7 @@ from .model_settings import ModelSettings, ModelConfig, ROLES
 from .provider import ModelGateway
 from .usage import Budget, run_identity
 from .learning_evidence import concept_evidence
+from .diagnostics import diagnostic_report
 from .portable_backup import create_archive, import_archive
 import tempfile
 import uuid
@@ -110,6 +111,10 @@ def create_app(settings=None, gateway=None):
     @app.post('/api/data/restore/{filename}')
     def restore_learning(filename: str):
         return restore(store,settings.data_dir/'backups',filename)
+
+    @app.get('/api/diagnostics')
+    def diagnostics():
+        return diagnostic_report(store)
 
     @app.get('/api/usage-ledger')
     def usage_ledger():

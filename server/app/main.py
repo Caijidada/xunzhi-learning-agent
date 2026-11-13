@@ -14,6 +14,7 @@ from .model_settings import ModelSettings, ModelConfig, ROLES
 from .provider import ModelGateway
 from .usage import Budget, run_identity
 from .learning_evidence import concept_evidence
+from .portable_backup import create_archive
 import uuid
 from pydantic import BaseModel
 from .store import Store, uid
@@ -80,6 +81,11 @@ def create_app(settings=None, gateway=None):
     @app.delete('/api/courses/{course_id}')
     def remove_learning(course_id: str):
         return delete_course(store,course_id)
+
+    @app.post('/api/data/archive')
+    def archive_learning():
+        path=create_archive(store,settings.data_dir)
+        return FileResponse(path,media_type='application/zip',filename=path.name)
 
     @app.post('/api/data/backup')
     def backup_learning():

@@ -4,7 +4,7 @@ import hashlib
 
 def concept_evidence(store, course_id):
     store.get('courses',course_id)
-    events=store.events(course_id)
+    events=store.events(course_id, limit=None)
     result=[]
     for unit in store.units(course_id):
         lesson=store.lesson(unit['id']) or {}

@@ -13,8 +13,10 @@ def export_course(store, course_id):
         lines += ['## '+unit['title'],'']
         lesson=store.lesson(unit['id'])
         for block in (lesson or {}).get('blocks',[]):
-            lines += ['### '+block.get('title',''),block.get('body',''),'']
-        notes=[e for e in store.events(course_id) if e['unit_id']==unit['id']]
+            body=block.get('body','')
+            if block.get('type')=='code': body='````\n'+body+'\n````'
+            lines += ['### '+block.get('title',''),body,'']
+        notes=[e for e in store.events(course_id, limit=None) if e['unit_id']==unit['id']]
         for note in notes:
             lines += ['> 学习记录：'+note['data'].get('text',''),'']
     return '\n'.join(lines)

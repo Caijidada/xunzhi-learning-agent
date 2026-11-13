@@ -212,9 +212,9 @@ class Store:
                               "AND kind='understood' AND superseded=0", (course_id,))
             return {row[0] for row in rows}
 
-    def events(self, course_id):
+    def events(self, course_id, limit=100):
         with self.connection() as db:
-            rows = db.execute("SELECT e.*, r.status AS review_status,r.note AS review_note FROM events e LEFT JOIN reviews r ON r.event_id=e.id WHERE course_id=? AND superseded=0 ORDER BY created DESC LIMIT 100", (course_id,)).fetchall()
+            rows = db.execute("SELECT e.*, r.status AS review_status,r.note AS review_note FROM events e LEFT JOIN reviews r ON r.event_id=e.id WHERE course_id=? AND superseded=0 ORDER BY created DESC LIMIT ?", (course_id, -1 if limit is None else limit)).fetchall()
         return [{**dict(r), "data": json.loads(r["data"])} for r in rows]
 
     def save_review(self, course_id, event_id, review):

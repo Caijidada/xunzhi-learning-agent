@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 from dataclasses import replace
 from .domain import AppError
 
-ROLES = {'prepare': 'lesson', 'regenerate': 'lesson', 'tutor': 'tutor', 'curriculum': 'planner'}
+ROLES = {'prepare': 'lesson', 'regenerate': 'lesson', 'tutor': 'tutor', 'curriculum': 'planner', 'planner':'planner', 'lesson':'lesson', 'reviewer':'reviewer'}
 
 
 def role_settings(settings, role):

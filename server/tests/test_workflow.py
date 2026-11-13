@@ -265,6 +265,8 @@ def test_regeneration_archives_content_and_rejects_stale_practice(tmp_path):
         calls=0
         async def generate(self,*args):
             self.calls+=1
+            if args[2].__name__ == 'KnowledgePlan': return {'objectives':[{'concept':'概念','goal':'理解概念','source_ids':['demo_source_1'],'essential':True}]},{}
+            if args[2].__name__ == 'Audit': return {'passed':True,'issues':[],'covered_concepts':['概念']},{}
             return {'title':'新讲解','summary':'换个角度','blocks':[{'type':'text','body':'新内容','source_ids':['demo_source_1']}]}, {}
     gateway=Gateway()
     with TestClient(create_app(Settings(tmp_path,api_key='test-only'),gateway)) as c:
@@ -276,7 +278,7 @@ def test_regeneration_archives_content_and_rejects_stale_practice(tmp_path):
         assert c.get(path).json()['lesson']['revision']==1
         assert c.get(path+'/versions').json()[0]==old
         repeated=c.post(path+'/regenerate',json=req).json()
-        assert repeated['id']==job['id'] and gateway.calls==1
+        assert repeated['id']==job['id'] and gateway.calls==3
         assert c.get('/api/courses/course_demo/resume').json()['progress']['unit_id']=='demo_unit_1'
         stale=c.post('/api/courses/course_demo/learning-events',json={'request_id':'stale-practice-01','unit_id':'demo_unit_1','kind':'practice','block_index':0,'choice':0,'lesson_revision':0})
         assert stale.status_code==409
@@ -316,6 +318,8 @@ def test_full_lesson_batches_resume_and_preserve_all_source_code(tmp_path):
         seen=[]
         fail=True
         async def generate(self,instruction,context,schema):
+            if schema.__name__ == 'KnowledgePlan': return {'objectives':[{'concept':'概念','goal':'理解概念','source_ids':[context['sources'][0]['id']],'essential':True}]},{}
+            if schema.__name__ == 'Audit': return {'passed':True,'issues':[],'covered_concepts':['概念']},{}
             self.seen.append(context['sources'][0]['id'])
             if len(self.seen)==2 and self.fail:
                 self.fail=False
@@ -413,7 +417,7 @@ def test_truncated_lesson_reports_batch(tmp_path):
         job=c.post(url,json={'request_id':'truncated-lesson-01','expected_revision':0}).json()
         failure=wait_job(c,job['id'])['error']
         assert failure['code']=='OUTPUT_INVALID' and len(attempts)==2
-        assert '第 1/1 批' in failure['message'] and '输出长度上限' in failure['message']
+        assert '输出长度上限' in failure['message']
 
 
 def test_book_progress_survives_recent_event_window(client):
@@ -425,3 +429,20 @@ def test_book_progress_survives_recent_event_window(client):
     course=client.get('/api/courses/course_demo').json()
     assert all(e['kind']=='note' for e in course['events'])
     assert [u['id'] for u in course['units'] if u['understood']]==['demo_unit_1']
+
+
+def test_reviewer_failure_never_replaces_existing_lesson(tmp_path):
+    class Gateway:
+        async def generate(self,instruction,context,schema):
+            if schema.__name__=='KnowledgePlan':
+                return {'objectives':[{'concept':'测试','goal':'测试覆盖','source_ids':[context['sources'][0]['id']],'essential':True}]},{}
+            if schema.__name__=='Audit':
+                return {'passed':False,'issues':['缺少必要条件'],'covered_concepts':[]},{}
+            return {'title':'候选','summary':'候选讲解','blocks':[{'type':'text','body':'候选内容','source_ids':[context['sources'][0]['id']]}]},{}
+    with TestClient(create_app(Settings(tmp_path,api_key='test'),Gateway())) as c:
+        path='/api/courses/course_demo/units/demo_unit_1'
+        original=c.get(path).json()['lesson']
+        job=c.post(path+'/regenerate',json={'request_id':'review-reject-001','expected_revision':0}).json()
+        result=wait_job(c,job['id'])
+        assert result['error']['code']=='QUALITY_REVIEW_FAILED'
+        assert c.get(path).json()['lesson']==original

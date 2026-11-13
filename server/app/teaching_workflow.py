@@ -1,0 +1,61 @@
+"""Bounded role workflow with durable artifacts and no autonomous side effects."""
+import hashlib
+import json
+import time
+from pydantic import BaseModel, Field, ConfigDict
+from .domain import AppError
+from .model_routing import freeze
+from .provider import ModelGateway
+
+class Objective(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    concept: str = Field(min_length=1,max_length=200)
+    goal: str = Field(min_length=1,max_length=500)
+    source_ids: list[str] = Field(min_length=1,max_length=12)
+    essential: bool = True
+
+class KnowledgePlan(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    objectives: list[Objective] = Field(min_length=1,max_length=16)
+
+class Audit(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    passed: bool
+    issues: list[str] = Field(default_factory=list,max_length=12)
+    covered_concepts: list[str] = Field(default_factory=list,max_length=30)
+
+async def role_call(service, job_id, role, instruction, context, schema, label):
+    identity = hashlib.sha256(json.dumps([role,instruction,context,schema.model_json_schema()],sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+    artifact_id = job_id + ':' + identity
+    cached = service.store.generation(artifact_id)
+    if cached: return cached['value'], cached['metrics']
+    # Persist role configurations before the first child call; retries cannot drift.
+    with service.store.connection() as db:
+        db.execute('CREATE TABLE IF NOT EXISTS agent_calls(id INTEGER PRIMARY KEY,job_id TEXT,role TEXT,model TEXT,status TEXT,duration_ms INTEGER,metrics TEXT)')
+        attempts = db.execute('SELECT COUNT(*) FROM agent_calls WHERE job_id=?',(job_id,)).fetchone()[0]
+    if attempts >= 120:
+        raise AppError('本任务已达到 120 次角色调用上限，请缩小学习单元后重试','TASK_BUDGET_EXCEEDED',409)
+    settings = freeze(service.store, job_id+':'+role, service._settings, role)
+    service.store.update_job(job_id,'running',label)
+    gateway = service._gateway or ModelGateway(settings)
+    started = time.monotonic()
+    with service.store.connection() as db:
+        db.execute('CREATE TABLE IF NOT EXISTS agent_calls(id INTEGER PRIMARY KEY,job_id TEXT,role TEXT,model TEXT,status TEXT,duration_ms INTEGER,metrics TEXT)')
+        call_id = db.execute('INSERT INTO agent_calls(job_id,role,model,status) VALUES(?,?,?,?)',(job_id,role,settings.model,'running')).lastrowid
+    try:
+        value, metrics = await gateway.generate(instruction,context,schema)
+        value = schema.model_validate(value).model_dump()
+        if schema is KnowledgePlan:
+            allowed = {s['id'] for s in context['sources']}
+            if any(not set(o['source_ids']).issubset(allowed) for o in value['objectives']):
+                raise AppError('知识计划引用了不存在的原文','OUTPUT_INVALID',502)
+        if schema is not Audit or (value['passed'] and not value['issues']):
+            service.store.save_generation(artifact_id,{'value':value,'metrics':metrics})
+        status='completed'
+        return value, metrics
+    except BaseException:
+        status='failed';metrics={}
+        raise
+    finally:
+        with service.store.connection() as db:
+            db.execute('UPDATE agent_calls SET status=?,duration_ms=?,metrics=? WHERE id=?',(status,round((time.monotonic()-started)*1000),json.dumps(metrics),call_id))

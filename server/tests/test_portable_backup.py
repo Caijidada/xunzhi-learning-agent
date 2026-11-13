@@ -29,3 +29,17 @@ def test_archive_import_roundtrip_and_traversal(tmp_path):
     bad.seek(0)
     with pytest.raises(AppError):import_archive(new,target,bad)
     assert new.get('courses','course_demo')
+
+
+def test_real_document_path_rebased_on_import(tmp_path):
+    from server.app.portable_backup import import_archive
+    source=tmp_path/'source';source.mkdir();store=Store(source);seed_demo(store)
+    docs=source/'documents';docs.mkdir();pdf=docs/'sample.pdf';pdf.write_bytes(b'%PDF-test-content')
+    document=store.get('documents','document_demo');document['path']=str(pdf);store.put('documents','document_demo',document)
+    archive=create_archive(store,source)
+    destination=tmp_path/'destination';destination.mkdir();target=Store(destination)
+    import_archive(target,destination,archive)
+    from pathlib import Path
+    imported=Path(target.get('documents','document_demo')['path'])
+    assert imported.is_relative_to(destination/'documents')
+    assert imported.read_bytes()==pdf.read_bytes()

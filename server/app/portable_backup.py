@@ -32,6 +32,7 @@ def create_archive(store, data_dir):
                     doc['path']=name
                     db.execute('UPDATE documents SET data=? WHERE id=?',(json.dumps(doc,ensure_ascii=False),identity))
                 db.commit()
+                db.execute('PRAGMA wal_checkpoint(TRUNCATE)')
                 z.write(database,'study.sqlite3')
                 z.writestr('manifest.json',json.dumps(manifest,ensure_ascii=False))
         except BaseException:

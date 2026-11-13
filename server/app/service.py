@@ -1,4 +1,6 @@
 import asyncio
+from contextvars import ContextVar
+from .model_routing import freeze
 import time
 from pathlib import Path
 from .store import Store, uid
@@ -15,14 +17,24 @@ from .domain import CurriculumReview
 
 class LearningService:
     def __init__(self, settings: Settings, store: Store, gateway=None):
-        self.settings, self.store = settings, store
-        self.gateway = gateway or ModelGateway(settings)
+        self._settings, self.store = settings, store
+        self._gateway = gateway
+        self._run = ContextVar("model_run", default=None)
         self.tasks: dict[str, asyncio.Task] = {}
+
+    @property
+    def settings(self):
+        return self._run.get() or self._settings
+
+    @property
+    def gateway(self):
+        return self._gateway or ModelGateway(self.settings)
 
     def submit(self, key, kind, payload):
         if kind == 'regenerate':
             key = self.store.resumable_regeneration(payload) or key
         job = self.store.new_job(key, kind, payload)
+        freeze(self.store, job["id"], self._settings, kind)
         if kind in {"prepare", "regenerate"} and job["status"] in {"cancelled", "interrupted", "failed"}:
             return self.retry(job["id"])
         if job["status"] == "queued" and job["id"] not in self.tasks:
@@ -60,7 +72,9 @@ class LearningService:
     async def _execute(self, job_id):
         job = self.store.job(job_id)
         self.store.update_job(job_id, "running", "正在准备")
+        token = None
         try:
+            token = self._run.set(freeze(self.store, job_id, self._settings, job["kind"]))
             handler = {"import": self._import, "prepare": self._prepare, "tutor": self._tutor, "curriculum": self._curriculum, "regenerate": self._regenerate}[job["kind"]]
             result = await handler(job_id, job["payload"])
             self.store.update_job(job_id, "completed", "已完成", result=result)
@@ -73,6 +87,8 @@ class LearningService:
             # Keep provider/private document data out of logs and public error messages.
             self.store.update_job(job_id, "failed", "处理暂时失败，可重试；已有内容已保留", error={"code": "TASK_FAILED", "message": "处理失败"})
         finally:
+            if token is not None:
+                self._run.reset(token)
             self.tasks.pop(job_id, None)
 
     async def _import(self, job_id, payload):

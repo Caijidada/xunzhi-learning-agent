@@ -8,6 +8,7 @@ from fastapi import FastAPI, UploadFile, File, Query
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from .config import Settings, ROOT
+from .model_routing import role_settings
 from .store import Store, uid
 from .service import LearningService
 from .demo import seed_demo
@@ -70,7 +71,7 @@ def create_app(settings=None, gateway=None):
     @app.post('/api/courses/{course_id}/units/{unit_id}/regenerate', status_code=202)
     async def regenerate(course_id: str, unit_id: str, req: RegenerateRequest):
         store.unit(course_id, unit_id)
-        if not settings.configured:
+        if not role_settings(settings, 'lesson').configured:
             raise AppError('请先配置模型', 'MODEL_NOT_CONFIGURED', 503)
         return service.submit(f'regenerate:{course_id}:{unit_id}:{req.request_id}', 'regenerate',
                               {'course_id': course_id, 'unit_id': unit_id, 'expected_revision': req.expected_revision, 'depth': req.depth})
@@ -87,7 +88,7 @@ def create_app(settings=None, gateway=None):
     @app.post('/api/courses/{course_id}/curriculum', status_code=202)
     async def curriculum(course_id: str):
         store.get('courses', course_id)
-        if not settings.configured:
+        if not role_settings(settings, 'planner').configured:
             raise AppError('请先配置模型，再结合原文优化学习路径', 'MODEL_NOT_CONFIGURED', 503)
         return service.submit(f'curriculum:{course_id}:v1', 'curriculum', {'course_id': course_id})
 

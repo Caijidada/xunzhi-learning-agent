@@ -32,6 +32,8 @@ def backup(store, directory):
 
 def delete_course(store, course_id):
     course=store.get('courses',course_id)
+    document=store.get('documents',course['document_id'])
+    safety=backup(store,store.path.parent/'backups')
     with store.connection() as db:
         active=db.execute("SELECT COUNT(*) FROM jobs WHERE json_extract(payload,'$.course_id')=? AND status IN ('running','queued')",(course_id,)).fetchone()[0]
         if active: raise AppError('请先停止课程中的生成任务再删除','TASK_RUNNING',409)
@@ -53,7 +55,10 @@ def delete_course(store, course_id):
         if not shared:
             db.execute('DELETE FROM chunks WHERE document_id=?',(course['document_id'],))
             db.execute('DELETE FROM documents WHERE id=?',(course['document_id'],))
-    return {'deleted':True}
+    # Retain source files for database-backup recovery; move only orphaned files to local trash.
+    # The record in the safety backup still points to the original path, so keep the original
+    # until an explicit backup-aware garbage collection is available.
+    return {'deleted':True,'previous_backup':safety,'source_retained_for_backup':bool(document.get('path'))}
 
 
 def restore(store, directory, filename):

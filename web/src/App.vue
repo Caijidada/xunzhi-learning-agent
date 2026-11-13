@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from 'vue'
 import { BookOpen, ArrowUpRight, ArrowRight, ChevronRight, ChevronDown, Plus, Upload, X, Sparkles, Clock3, Bookmark, Check, MessageCircle, Send, FileText, Settings2, CircleHelp, Layers3, Leaf, Library, History, RotateCcw, LoaderCircle, PanelLeftClose, Menu, Quote, Lightbulb, SlidersHorizontal } from '@lucide/vue'
+import LearningEvidence from './components/LearningEvidence.vue'
 import ModelSettings from './components/ModelSettings.vue'
 import { api } from './api'
 import KnowledgeBlock from './components/KnowledgeBlock.vue'
@@ -96,6 +97,7 @@ function formatTime(t:number){return new Date(t*1000).toLocaleString('zh-CN',{mo
             <button v-if="lesson && health.model_configured" class="text-btn update-lesson" @click="regenerate" :disabled="busy"><RotateCcw :size="14"/>{{lesson.depth && lesson.depth!==depth ? (depth==='full'?'生成完整版':'生成快速版') : '更新本节'}}</button>
           </div>
           <div v-if="unit.category && unit.category!=='learn'" class="reading-notice"><span>{{unit.category==='skip'?'这部分默认不纳入学习路径。':'这部分作为可选导读。'}} {{unit.reason}}</span><button v-if="nextLearningUnit" class="text-btn" @click="selectUnit(nextLearningUnit)">直接进入正文 <ArrowRight :size="14"/></button></div>
+          <LearningEvidence v-if="course" :course-id="course.id" @source="openSource"/>
           <a v-if="course" class="text-btn" :href="`/api/courses/${course.id}/export`">导出讲义与学习记录</a>
           <p v-if="!reviewWait" class="lesson-summary">{{lesson?.summary||'这一节还没有准备。开始时，我们再把它整理成易于消化的内容。'}}</p>
           <div class="lesson-divider"><span></span><Leaf :size="15"/><span></span></div>

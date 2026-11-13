@@ -13,6 +13,7 @@ from .model_routing import role_settings
 from .model_settings import ModelSettings, ModelConfig, ROLES
 from .provider import ModelGateway
 from .usage import Budget, run_identity
+from .learning_evidence import concept_evidence
 import uuid
 from pydantic import BaseModel
 from .store import Store, uid
@@ -67,6 +68,10 @@ def create_app(settings=None, gateway=None):
     def health():
         return {"ok": True, "api_revision": "learning-scenes-v1", "model_configured": any(registry.resolve(r).configured for r in ROLES), "model": registry.resolve("lesson").model,
                 "provider": "DeepSeek" if "deepseek" in settings.base_url else "兼容接口"}
+
+    @app.get('/api/courses/{course_id}/evidence')
+    def learning_evidence(course_id: str):
+        return {'concepts':concept_evidence(store,course_id)}
 
     @app.get('/api/courses/{course_id}/export')
     def export_learning(course_id: str):

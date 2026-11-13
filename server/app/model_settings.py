@@ -1,12 +1,16 @@
 """Local model configuration. Secrets are stored separately from learning data."""
 import json
 import os
+import threading
+import tempfile
 from pathlib import Path
 from dataclasses import replace
 from pydantic import BaseModel, Field
 from typing import Literal
 from urllib.parse import urlsplit
 from .domain import AppError
+
+_CONFIG_LOCK = threading.RLock()
 
 ROLES = ('planner', 'lesson', 'tutor', 'reviewer')
 
@@ -40,6 +44,10 @@ class ModelSettings:
                        'has_key': bool(s.api_key)} for role in ROLES}
 
     def save(self, role, config):
+        with _CONFIG_LOCK:
+            return self._save(role,config)
+
+    def _save(self, role, config):
         if role not in ROLES: raise AppError('未知任务角色')
         endpoint = urlsplit(config.base_url)
         if endpoint.scheme not in {'http','https'} or not endpoint.hostname or endpoint.username or endpoint.password or endpoint.query or endpoint.fragment:
@@ -53,10 +61,13 @@ class ModelSettings:
         data[role] = {'model':config.model.strip(), 'base_url':config.base_url.rstrip('/'),
                       'timeout':config.timeout, 'protocol':config.protocol, 'api_key': previous.api_key if config.api_key is None else config.api_key.strip()}
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        temp = self.path.with_suffix('.tmp')
-        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd,'w') as f:
-            json.dump(data,f); f.flush(); os.fsync(f.fileno())
-        os.chmod(temp,0o600)
-        os.replace(temp,self.path)
+        fd, name = tempfile.mkstemp(prefix='model-config-',suffix='.tmp',dir=self.path.parent)
+        temp=Path(name)
+        try:
+            with os.fdopen(fd,'w') as f:
+                json.dump(data,f); f.flush(); os.fsync(f.fileno())
+            os.chmod(temp,0o600)
+            os.replace(temp,self.path)
+        finally:
+            temp.unlink(missing_ok=True)
         return self.public()

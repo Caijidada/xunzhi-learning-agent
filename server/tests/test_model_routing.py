@@ -76,3 +76,14 @@ def test_blank_model_rejected(tmp_path):
     from server.app.domain import AppError
     with pytest.raises(AppError):
         ModelSettings(Settings(tmp_path)).save('lesson',ModelConfig(model='   ',base_url='https://example.com',api_key='test'))
+
+
+def test_concurrent_role_updates_do_not_lose_credentials(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from server.app.model_settings import ModelSettings,ModelConfig
+    registry=ModelSettings(Settings(tmp_path))
+    def save(role):registry.save(role,ModelConfig(model=role,base_url='https://example.com',api_key=role+'-secret'))
+    roles=['planner','lesson','tutor','reviewer']
+    with ThreadPoolExecutor(max_workers=4) as pool:list(pool.map(save,roles))
+    assert all(registry.resolve(role).model==role for role in roles)
+    assert not list(tmp_path.glob('model-config-*.tmp'))

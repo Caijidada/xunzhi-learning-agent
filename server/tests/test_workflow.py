@@ -483,3 +483,10 @@ def test_task_concurrency_and_queued_cancellation(tmp_path):
         assert jobs[2]['id'] not in entered
         assert service.store.job(jobs[2]['id'])['status']=='cancelled'
     asyncio.run(run())
+
+
+def test_remote_origin_cannot_change_local_settings(tmp_path):
+    with TestClient(create_app(Settings(tmp_path))) as c:
+        response=c.put('/api/usage-budget',json={'max_requests':3},headers={'Origin':'https://unrelated.example'})
+        assert response.status_code==403
+        assert c.get('/api/usage-ledger').json()['budget']['max_requests']==120

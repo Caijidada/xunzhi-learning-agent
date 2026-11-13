@@ -19,6 +19,7 @@ from .course_preferences import CoursePreferences, save_preferences
 from .portable_backup import create_archive, import_archive
 import tempfile
 import uuid
+from urllib.parse import urlsplit
 from pydantic import BaseModel
 from .store import Store, uid
 from .service import LearningService
@@ -45,6 +46,15 @@ def create_app(settings=None, gateway=None):
 
     app = FastAPI(title="循知 Learning API", version="0.1.0", lifespan=lifespan)
     app.state.store, app.state.service = store, service
+
+    @app.middleware('http')
+    async def local_origin(request, call_next):
+        origin=request.headers.get('origin')
+        if origin and request.method not in {'GET','HEAD','OPTIONS'}:
+            parsed=urlsplit(origin)
+            if parsed.hostname not in {'localhost','127.0.0.1','::1'}:
+                return JSONResponse(status_code=403,content={'error':{'code':'ORIGIN_DENIED','message':'本机服务不接受外部网页发起的写入请求'}})
+        return await call_next(request)
 
     @app.exception_handler(AppError)
     async def handle_error(request, exc):

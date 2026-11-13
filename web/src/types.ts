@@ -6,7 +6,7 @@ export type Scene = {
 }
 export type Step = { label: string; detail: string }
 export type Block = { recall?:{question:string;answer:string}|null; code_trace?:{line_start:number;line_end:number;explanation:string;variables:string}[]; scene?:Scene; type: 'text'|'callout'|'diagram'|'quiz'|'code'|'scene'|'source'; title: string; body: string; source_ids: string[]; steps?: Step[]; options?: string[]; answer?: number; explanation?: string }
-export type Lesson = { depth?:string; coverage?:{included:number;total:number}; revision?: number; title: string; summary: string; blocks: Block[]; mode: 'demo'|'extractive'|'ai'; status?: string }
+export type Lesson = { knowledge_plan?:{concept:string;goal:string;source_ids:string[];essential:boolean}[]; audits?:{passed:boolean;covered_concepts:string[]}[]; depth?:string; coverage?:{included:number;total:number}; revision?: number; title: string; summary: string; blocks: Block[]; mode: 'demo'|'extractive'|'ai'; status?: string }
 export type Unit = { understood?:boolean; category?: 'learn'|'guide'|'skip'; reason?: string; id: string; title: string; chapter: number; chapter_title: string; source_ids: string[]; ready: boolean; minutes: number; page_start: number; page_end: number }
 export type Progress = { course_id: string; unit_id: string; block_index: number; version: number; updated: number }
 export type ReviewStatus = "pending" | "resolved"

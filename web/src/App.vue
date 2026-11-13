@@ -101,6 +101,7 @@ function formatTime(t:number){return new Date(t*1000).toLocaleString('zh-CN',{mo
           <div class="lesson-divider"><span></span><Leaf :size="15"/><span></span></div>
           <PreparationReview v-if="reviewWait" :key="reviewWait.id" :course="course" :unit="unit" :state="reviewWait" @enter="enterPrepared" @cancel="cancel" @source="openSource"/>
           <template v-else-if="lesson">
+            <details v-if="lesson.knowledge_plan?.length" class="source-appendix"><summary>本节学习目标与来源</summary><p>以下为模型提取与审校的目标，不代表你已经掌握。可打开来源核对。</p><section v-for="(objective,n) in lesson.knowledge_plan" :key="n"><h3>{{objective.concept}}</h3><p>{{objective.goal}}</p><button v-for="id in objective.source_ids" :key="id" class="text-btn" @click="openSource(id)">查看原文</button></section></details>
 
             <div v-if="lesson.mode==='extractive'" class="reading-notice"><FileText :size="17"/><span>以下是材料原文，保留真实出处。{{health.model_configured?'可以把这一节整理为 AI 讲解。':'连接 DeepSeek 后可获得重新讲解与按需演示。'}}</span><button v-if="health.model_configured" class="text-btn" @click="prepare" :disabled="busy">准备讲解 <ArrowRight :size="14"/></button><button v-else class="text-btn" @click="showSettings=true">连接模型</button></div>
             <article v-for="{block:b,index:i} in teachingBlocks" :key="`${unit.id}-${lesson.mode}-${lesson.revision??0}-${i}`" :id="`block-${i}`" class="lesson-card" :class="{'saved-block':course.progress.block_index===i}">

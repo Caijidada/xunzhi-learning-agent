@@ -35,6 +35,9 @@ class LearningService:
             key = self.store.resumable_regeneration(payload) or key
         job = self.store.new_job(key, kind, payload)
         freeze(self.store, job["id"], self._settings, kind)
+        if kind in {'prepare','regenerate'}:
+            for role in ('planner','lesson','reviewer'):
+                freeze(self.store,job['id']+':'+role,self._settings,role)
         if kind in {"prepare", "regenerate"} and job["status"] in {"cancelled", "interrupted", "failed"}:
             return self.retry(job["id"])
         if job["status"] == "queued" and job["id"] not in self.tasks:

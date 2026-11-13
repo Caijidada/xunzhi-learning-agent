@@ -446,3 +446,16 @@ def test_reviewer_failure_never_replaces_existing_lesson(tmp_path):
         result=wait_job(c,job['id'])
         assert result['error']['code']=='QUALITY_REVIEW_FAILED'
         assert c.get(path).json()['lesson']==original
+
+
+def test_workflow_version_change_rejects_resume(tmp_path):
+    import asyncio
+    from server.app.teaching_workflow import role_call, KnowledgePlan
+    from server.app.service import LearningService
+    from server.app.store import Store
+    store=Store(tmp_path)
+    service=LearningService(Settings(tmp_path),store)
+    store.save_generation('old-job:workflow-version',{'version':'old-version'})
+    with pytest.raises(AppError) as error:
+        asyncio.run(role_call(service,'old-job','planner','plan',{},KnowledgePlan,'planning'))
+    assert error.value.code=='WORKFLOW_VERSION_CHANGED'

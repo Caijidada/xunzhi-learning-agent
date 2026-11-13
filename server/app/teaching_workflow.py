@@ -1,7 +1,9 @@
 """Bounded role workflow with durable artifacts and no autonomous side effects."""
+import asyncio
 import hashlib
 import json
 import time
+from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict
 from .domain import AppError
 from .model_routing import freeze
@@ -25,6 +27,14 @@ class Audit(BaseModel):
     covered_concepts: list[str] = Field(default_factory=list,max_length=30)
 
 async def role_call(service, job_id, role, instruction, context, schema, label):
+    from .provider import SYSTEM
+    from .pedagogy import LESSON_TASK
+    version = hashlib.sha256((SYSTEM + LESSON_TASK + Path(__file__).read_text()).encode()).hexdigest()
+    version_key = job_id + ':workflow-version'
+    previous = service.store.generation(version_key)
+    if previous and previous['version'] != version:
+        raise AppError('教学流程版本已更新，旧任务不能混合续做；请开始新生成任务','WORKFLOW_VERSION_CHANGED',409)
+    if not previous: service.store.save_generation(version_key,{'version':version})
     identity = hashlib.sha256(json.dumps([role,instruction,context,schema.model_json_schema()],sort_keys=True,ensure_ascii=False).encode()).hexdigest()
     artifact_id = job_id + ':' + identity
     cached = service.store.generation(artifact_id)
@@ -53,8 +63,11 @@ async def role_call(service, job_id, role, instruction, context, schema, label):
             service.store.save_generation(artifact_id,{'value':value,'metrics':metrics})
         status='completed'
         return value, metrics
+    except asyncio.CancelledError:
+        status='cancelled';metrics={'usage':None}
+        raise
     except BaseException:
-        status='failed';metrics={}
+        status='failed';metrics={'usage':None}
         raise
     finally:
         with service.store.connection() as db:

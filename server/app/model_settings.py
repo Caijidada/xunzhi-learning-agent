@@ -14,6 +14,7 @@ class ModelConfig(BaseModel):
     model: str = Field(min_length=1, max_length=200)
     base_url: str = Field(min_length=1, max_length=500)
     api_key: str | None = Field(default=None, max_length=1000)
+    protocol: Literal["chat_completions", "anthropic"] = "chat_completions"
     timeout: float = Field(default=90, ge=5, le=600)
 
 class ModelSettings:
@@ -35,7 +36,7 @@ class ModelSettings:
 
     def public(self):
         return {role: {'model': (s := self.resolve(role)).model, 'base_url': s.base_url,
-                       'timeout': s.timeout, 'configured': s.configured,
+                       'timeout': s.timeout, 'protocol':s.protocol, 'configured': s.configured,
                        'has_key': bool(s.api_key)} for role in ROLES}
 
     def save(self, role, config):
@@ -49,7 +50,7 @@ class ModelSettings:
         if config.api_key is None and previous.base_url.rstrip('/') != config.base_url.rstrip('/'):
             raise AppError('更换服务地址时请重新填写密钥')
         data[role] = {'model':config.model.strip(), 'base_url':config.base_url.rstrip('/'),
-                      'timeout':config.timeout, 'api_key': previous.api_key if config.api_key is None else config.api_key.strip()}
+                      'timeout':config.timeout, 'protocol':config.protocol, 'api_key': previous.api_key if config.api_key is None else config.api_key.strip()}
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temp = self.path.with_suffix('.tmp')
         fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

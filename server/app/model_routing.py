@@ -36,15 +36,15 @@ def freeze(store, job_id, settings, kind):
             credential = f'LLM_{role.upper()}_API_KEY' if os.getenv(f'LLM_{role.upper()}_API_KEY') else 'LLM_API_KEY'
             if role in registry.read(): credential = 'local:' + role
             config = dict(model=selected.model, base_url=selected.base_url,
-                          timeout=selected.timeout, credential=credential)
+                          timeout=selected.timeout, protocol=selected.protocol, credential=credential)
             db.execute('INSERT INTO model_runs VALUES (?, ?)', (job_id, json.dumps(config)))
     if config['credential'].startswith('local:'):
         from .model_settings import ModelSettings
         current = ModelSettings(settings).resolve(config['credential'].split(':',1)[1])
         if current.base_url != config['base_url']:
             raise AppError('此任务的服务地址已更改，请恢复原配置后续做', 'MODEL_CONFIG_CHANGED', 409)
-        return replace(settings, model=config['model'], base_url=config['base_url'], timeout=config['timeout'], api_key=current.api_key)
+        return replace(settings, model=config['model'], base_url=config['base_url'], timeout=config['timeout'], protocol=config.get('protocol','chat_completions'), api_key=current.api_key)
     key = (os.getenv(config['credential']) or '') if config['credential'] != 'LLM_API_KEY' else settings.api_key
     if config['credential'] != 'LLM_API_KEY' and not key:
         raise AppError('此任务使用的模型密钥配置已移除，请恢复该配置后重试', 'MODEL_NOT_CONFIGURED', 503)
-    return replace(settings, model=config['model'], base_url=config['base_url'], timeout=config['timeout'], api_key=key)
+    return replace(settings, model=config['model'], base_url=config['base_url'], timeout=config['timeout'], protocol=config.get('protocol','chat_completions'), api_key=key)

@@ -57,6 +57,10 @@ class ModelGateway:
                 try:
                     headers={"Authorization": f"Bearer {self.settings.api_key}"}
                     url=self.settings.base_url + "/chat/completions"
+                    if self.settings.protocol == 'anthropic':
+                        url=self.settings.base_url.rstrip('/') + ('/messages' if self.settings.base_url.rstrip('/').endswith('/v1') else '/v1/messages')
+                        headers={'x-api-key':self.settings.api_key,'anthropic-version':'2023-06-01'}
+                        payload={'model':self.settings.model,'max_tokens':6000,'system':SYSTEM,'messages':[m for m in messages if m['role']!='system']}
                     response = await self.ledger.request(client,url,payload,headers) if self.ledger else await client.post(url,json=payload,headers=headers)
                 except (httpx.TimeoutException, httpx.NetworkError) as exc:
                     raise AppError("模型连接超时或网络不可用，已保存的内容不会丢失", "MODEL_UNAVAILABLE", 503) from exc
@@ -68,6 +72,10 @@ class ModelGateway:
                     raise AppError(f"模型服务暂时不可用（HTTP {response.status_code}）", "MODEL_UNAVAILABLE", 503)
                 try:
                     data = response.json()
+                    if self.settings.protocol == 'anthropic':
+                        u=data.get('usage',{})
+                        text=''.join(block.get('text','') for block in data.get('content',[]) if block.get('type')=='text')
+                        data={**data,'usage':{'prompt_tokens':u.get('input_tokens',0),'completion_tokens':u.get('output_tokens',0),'total_tokens':u.get('input_tokens',0)+u.get('output_tokens',0)},'choices':[{'finish_reason':'length' if data.get('stop_reason')=='max_tokens' else 'stop','message':{'content':text}}]}
                     for key in usage:
                         usage[key] += int(data.get("usage", {}).get(key, 0) or 0)
                     choice = data["choices"][0]

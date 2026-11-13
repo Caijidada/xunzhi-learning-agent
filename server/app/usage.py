@@ -45,7 +45,7 @@ class UsageLedger:
             status='http_error' if response.is_error else 'received'
             try:
                 usage=response.json().get('usage',{})
-                a,b=usage.get('prompt_tokens'),usage.get('completion_tokens')
+                a,b=usage.get('prompt_tokens',usage.get('input_tokens')),usage.get('completion_tokens',usage.get('output_tokens'))
                 if type(a) is int and a>=0: input_tokens=a
                 if type(b) is int and b>=0: output_tokens=b
                 if input_tokens is not None and output_tokens is not None and budget.input_per_million is not None and budget.output_per_million is not None:

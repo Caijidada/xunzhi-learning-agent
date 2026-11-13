@@ -13,6 +13,7 @@ class Settings:
     base_url: str = "https://api.deepseek.com"
     model: str = "deepseek-flash"
     timeout: float = 90
+    protocol: str = "chat_completions"
 
     @property
     def configured(self) -> bool:

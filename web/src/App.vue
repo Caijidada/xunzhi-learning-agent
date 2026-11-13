@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from 'vue'
 import { BookOpen, ArrowUpRight, ArrowRight, ChevronRight, ChevronDown, Plus, Upload, X, Sparkles, Clock3, Bookmark, Check, MessageCircle, Send, FileText, Settings2, CircleHelp, Layers3, Leaf, Library, History, RotateCcw, LoaderCircle, PanelLeftClose, Menu, Quote, Lightbulb, SlidersHorizontal } from '@lucide/vue'
+import CoursePreferences from './components/CoursePreferences.vue'
 import LearningEvidence from './components/LearningEvidence.vue'
 import ModelSettings from './components/ModelSettings.vue'
 import { api } from './api'
@@ -100,6 +101,7 @@ function formatTime(t:number){return new Date(t*1000).toLocaleString('zh-CN',{mo
           </div>
           <div v-if="unit.category && unit.category!=='learn'" class="reading-notice"><span>{{unit.category==='skip'?'这部分默认不纳入学习路径。':'这部分作为可选导读。'}} {{unit.reason}}</span><button v-if="nextLearningUnit" class="text-btn" @click="selectUnit(nextLearningUnit)">直接进入正文 <ArrowRight :size="14"/></button></div>
           <button v-if="course" class="text-btn" :disabled="busy" @click="deleteCourse">删除当前课程</button>
+          <CoursePreferences v-if="course" :course-id="course.id"/>
           <LearningEvidence v-if="course" :course-id="course.id" @source="openSource"/>
           <a v-if="course" class="text-btn" :href="`/api/courses/${course.id}/export`">导出讲义与学习记录</a>
           <p v-if="!reviewWait" class="lesson-summary">{{lesson?.summary||'这一节还没有准备。开始时，我们再把它整理成易于消化的内容。'}}</p>

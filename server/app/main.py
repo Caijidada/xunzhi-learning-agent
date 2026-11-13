@@ -15,6 +15,7 @@ from .provider import ModelGateway
 from .usage import Budget, run_identity
 from .learning_evidence import concept_evidence
 from .diagnostics import diagnostic_report
+from .course_preferences import CoursePreferences, save_preferences
 from .portable_backup import create_archive, import_archive
 import tempfile
 import uuid
@@ -71,6 +72,10 @@ def create_app(settings=None, gateway=None):
     def health():
         return {"ok": True, "api_revision": "learning-scenes-v1", "model_configured": any(registry.resolve(r).configured for r in ROLES), "model": registry.resolve("lesson").model,
                 "provider": "Claude" if registry.resolve("tutor").protocol=="anthropic" else "DeepSeek" if "deepseek" in registry.resolve("tutor").base_url else "兼容接口"}
+
+    @app.put('/api/courses/{course_id}/preferences')
+    def course_preferences(course_id: str, config: CoursePreferences):
+        return save_preferences(store,course_id,config)
 
     @app.get('/api/courses/{course_id}/evidence')
     def learning_evidence(course_id: str):

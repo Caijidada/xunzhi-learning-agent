@@ -26,7 +26,7 @@ async def build_lesson(service, job_id, course, unit, depth):
         for offset in range(0,len(sources),6):
             plan,_ = await role_call(service,job_id,'planner',
                 '从原文提取可检验的知识目标，标注来源。覆盖重要定义、限制、反例和代码。出版信息不作为知识目标。essential 表示快速学习也应解释的要点。',
-                {'unit':unit['title'],'sources':sources[offset:offset+6]},KnowledgePlan,'正在规划本节知识目标')
+                {'unit':unit['title'],'learner_preferences':course.get('preferences',{}),'sources':sources[offset:offset+6]},KnowledgePlan,'正在规划本节知识目标')
             objectives.extend(plan['objectives'])
         draft['objectives']=objectives
         batches=[selected[i:i+4] for i in range(0,len(selected),4)]
@@ -35,7 +35,7 @@ async def build_lesson(service, job_id, course, unit, depth):
             service.store.update_job(job_id,'running',f'正在准备第 {i+1}/{len(batches)} 部分，已保存内容可继续恢复')
             instruction=LESSON_TASK+(' 完整学习：逐个解释本批原文的重要定义、条件、限制、反例及代码，不能只做摘要。有代码必须保留关键代码并解释，可用 code_trace 标注执行顺序；不得伪称执行过。这里只是本节的一部分，不要每批重复引言和结尾。' if depth=='full' else ' 快速学习：聚焦重点，明确省略范围；关键代码仍应保留。')
             try:
-                context={'unit':unit['title'],'part':i+1,'parts':len(batches),'sources':batch,'knowledge_plan':[o for o in objectives if set(o['source_ids']) & {c['id'] for c in batch}], 'previous_topics':[b.get('title','') for b in draft['blocks'][-10:]],'display_capabilities':DISPLAY_CAPABILITIES}
+                context={'learner_preferences':course.get('preferences',{}),'unit':unit['title'],'part':i+1,'parts':len(batches),'sources':batch,'knowledge_plan':[o for o in objectives if set(o['source_ids']) & {c['id'] for c in batch}], 'previous_topics':[b.get('title','') for b in draft['blocks'][-10:]],'display_capabilities':DISPLAY_CAPABILITIES}
                 lesson,metrics=await role_call(service,job_id,'lesson',instruction,context,Lesson,f'讲授：第 {i+1}/{len(batches)} 部分')
                 audit_context={**context,'depth':depth,'lesson':lesson}
                 audit,_=await role_call(service,job_id,'reviewer','核对讲义与原文和知识目标。检查遗漏的重要概念、条件、代码以及无依据的主张。快速模式可省略非必要细节。通过时 passed=true 且 issues 为空；不通过列出具体可修复问题。',audit_context,Audit,'正在审校知识覆盖与引用')

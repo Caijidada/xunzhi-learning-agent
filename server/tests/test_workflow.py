@@ -434,6 +434,7 @@ def test_book_progress_survives_recent_event_window(client):
 def test_reviewer_failure_never_replaces_existing_lesson(tmp_path):
     class Gateway:
         async def generate(self,instruction,context,schema):
+            if schema.__name__=='SourceRequest': return {'action':'finish','source_id':'','query':''},{}
             if schema.__name__=='KnowledgePlan':
                 return {'objectives':[{'concept':'测试','goal':'测试覆盖','source_ids':[context['sources'][0]['id']],'essential':True}]},{}
             if schema.__name__=='Audit':

@@ -1,6 +1,6 @@
 """Bounded generation across all source batches, with resumable checkpoints."""
 from .domain import Lesson, AppError
-from .teaching_workflow import role_call, KnowledgePlan, Audit
+from .teaching_workflow import role_call, KnowledgePlan, Audit, investigate_sources
 from .pedagogy import LESSON_TASK, DISPLAY_CAPABILITIES
 
 
@@ -34,6 +34,8 @@ async def build_lesson(service, job_id, course, unit, depth):
                 audit_context={**context,'depth':depth,'lesson':lesson}
                 audit,_=await role_call(service,job_id,'reviewer','核对讲义与原文和知识目标。检查遗漏的重要概念、条件、代码以及无依据的主张。快速模式可省略非必要细节。通过时 passed=true 且 issues 为空；不通过列出具体可修复问题。',audit_context,Audit,'正在审校知识覆盖与引用')
                 if not audit['passed'] or audit['issues']:
+                    verified=await investigate_sources(service,job_id,course,unit,batch)
+                    context={**context,'sources':verified}
                     lesson,metrics=await role_call(service,job_id,'lesson',instruction+' 根据审校问题修正讲义。', {**context,'previous_lesson':lesson,'issues':audit['issues']},Lesson,'正在修正讲义')
                     audit,_=await role_call(service,job_id,'reviewer','复核修正后的讲义，检查知识目标、事实、代码和引用。仍有问题则不通过。',{**context,'lesson':lesson},Audit,'正在复核讲义')
                     if not audit['passed'] or audit['issues']:

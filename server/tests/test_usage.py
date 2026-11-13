@@ -31,3 +31,18 @@ def test_usage_cost_keeps_original_rate(tmp_path):
     asyncio.run(run())
     ledger.save(Budget(input_per_million=10,output_per_million=20))
     assert ledger.report()['requests'][0]['estimated_cost']==pytest.approx(.001)
+
+
+def test_cancellation_is_recorded_without_inventing_usage(tmp_path):
+    ledger=UsageLedger(Store(tmp_path))
+    async def run():
+        reached=asyncio.Event()
+        async def respond(request):
+            reached.set();await asyncio.Event().wait()
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            task=asyncio.create_task(ledger.request(client,'https://example.com',{'model':'test'},{}))
+            await reached.wait();task.cancel()
+            with pytest.raises(asyncio.CancelledError):await task
+    asyncio.run(run())
+    row=ledger.report()['requests'][0]
+    assert row['status']=='cancelled' and row['input_tokens'] is None

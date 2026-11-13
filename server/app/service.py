@@ -22,6 +22,7 @@ class LearningService:
         self._gateway = gateway
         self._run = ContextVar("model_run", default=None)
         self.ledger = UsageLedger(store)
+        self._slots = asyncio.Semaphore(2)
         self.tasks: dict[str, asyncio.Task] = {}
 
     @property
@@ -76,10 +77,14 @@ class LearningService:
 
     async def _execute(self, job_id):
         job = self.store.job(job_id)
-        self.store.update_job(job_id, "running", "正在准备")
         token = None
+        acquired = False
         usage_token = run_identity.set((job_id, job["kind"]))
         try:
+            await self._slots.acquire()
+            acquired = True
+            if self.store.job(job_id)["status"] == "cancelled": return
+            self.store.update_job(job_id, "running", "正在准备")
             token = self._run.set(freeze(self.store, job_id, self._settings, job["kind"]))
             handler = {"import": self._import, "prepare": self._prepare, "tutor": self._tutor, "curriculum": self._curriculum, "regenerate": self._regenerate}[job["kind"]]
             result = await handler(job_id, job["payload"])
@@ -93,6 +98,7 @@ class LearningService:
             # Keep provider/private document data out of logs and public error messages.
             self.store.update_job(job_id, "failed", "处理暂时失败，可重试；已有内容已保留", error={"code": "TASK_FAILED", "message": "处理失败"})
         finally:
+            if acquired: self._slots.release()
             run_identity.reset(usage_token)
             if token is not None:
                 self._run.reset(token)

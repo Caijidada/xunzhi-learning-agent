@@ -460,3 +460,26 @@ def test_workflow_version_change_rejects_resume(tmp_path):
     with pytest.raises(AppError) as error:
         asyncio.run(role_call(service,'old-job','planner','plan',{},KnowledgePlan,'planning'))
     assert error.value.code=='WORKFLOW_VERSION_CHANGED'
+
+
+def test_task_concurrency_and_queued_cancellation(tmp_path):
+    import asyncio
+    from server.app.service import LearningService
+    from server.app.store import Store
+    async def run():
+        service=LearningService(Settings(tmp_path),Store(tmp_path))
+        entered=[];release=asyncio.Event()
+        async def handler(job_id,payload):
+            entered.append(job_id)
+            await release.wait()
+            return {}
+        service._import=handler
+        jobs=[service.submit(f'queue-{n}','import',{}) for n in range(3)]
+        await asyncio.sleep(.02)
+        assert len(entered)==2
+        assert service.store.job(jobs[2]['id'])['status']=='queued'
+        await service.cancel(jobs[2]['id'])
+        release.set();await asyncio.gather(*list(service.tasks.values()))
+        assert jobs[2]['id'] not in entered
+        assert service.store.job(jobs[2]['id'])['status']=='cancelled'
+    asyncio.run(run())

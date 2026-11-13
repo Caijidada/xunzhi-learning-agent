@@ -10,6 +10,19 @@ from .domain import AppError
 jieba.setLogLevel(40)
 
 
+def split_page_text(text, target=1000):
+    """Keep line boundaries and all characters; long individual lines remain bounded."""
+    chunks=[];current=''
+    for line in text.splitlines(keepends=True):
+        if current and len(current)+len(line)>target:
+            chunks.append(current);current=''
+        while len(line)>target:
+            chunks.append(line[:target]);line=line[target:]
+        current+=line
+    if current:chunks.append(current)
+    return chunks
+
+
 def parse_pdf(path: Path, document_id: str):
     try:
         reader = PdfReader(path)
@@ -48,8 +61,7 @@ def parse_pdf(path: Path, document_id: str):
             index = bisect_right(starts, i) - 1
             title = outline[index]["title"] if index >= 0 else f"第 {i + 1} 页"
             # Keep each chunk within a physical page: exact page citations remain stable.
-            for j, start in enumerate(range(0, len(text), 1000)):
-                snippet = text[start:start + 1000]
+            for j, snippet in enumerate(split_page_text(text)):
                 if snippet.strip():
                     chunks.append({"id": f"{document_id}_p{i}_c{j}", "page": i, "title": title, "text": snippet})
         if not chunks:

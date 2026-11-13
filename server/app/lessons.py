@@ -34,9 +34,9 @@ async def build_lesson(service, job_id, course, unit, depth):
         for i in range(draft['next'],len(batches)):
             batch=batches[i]
             service.store.update_job(job_id,'running',f'正在准备第 {i+1}/{len(batches)} 部分，已保存内容可继续恢复')
-            instruction=LESSON_TASK+(' 完整学习：逐个解释本批原文的重要定义、条件、限制、反例及代码，不能只做摘要。有代码必须保留关键代码并解释，可用 code_trace 标注执行顺序；不得伪称执行过。这里只是本节的一部分，不要每批重复引言和结尾。' if depth=='full' else ' 快速学习：聚焦重点，明确省略范围；关键代码仍应保留。')
+            instruction=LESSON_TASK+(' 完整学习：逐个解释本批原文的重要定义、条件、限制、反例及代码，不能只做摘要。有代码必须保留关键代码并解释，可用 code_trace 标注执行顺序；不得伪称执行过。这里只是本节的一部分，不要每批重复引言和结尾。' if depth=='full' else ' 快速学习：只讲 knowledge_plan 中必要目标，最多三个教学块；简明保留关键条件和必要代码，明确省略非重点的范围，不逐段复述。')
             try:
-                context={'learner_preferences':preferences,'unit':unit['title'],'part':i+1,'parts':len(batches),'sources':batch,'knowledge_plan':[o for o in objectives if set(o['source_ids']) & {c['id'] for c in batch}], 'previous_topics':[b.get('title','') for b in draft['blocks'][-10:]],'display_capabilities':DISPLAY_CAPABILITIES}
+                context={'learner_preferences':preferences,'unit':unit['title'],'part':i+1,'parts':len(batches),'sources':batch,'knowledge_plan':[o for o in objectives if (depth=='full' or o['essential']) and set(o['source_ids']) & {c['id'] for c in batch}], 'depth':depth, 'previous_topics':[b.get('title','') for b in draft['blocks'][-10:]],'display_capabilities':DISPLAY_CAPABILITIES}
                 lesson,metrics=await role_call(service,job_id,'lesson',instruction,context,Lesson,f'讲授：第 {i+1}/{len(batches)} 部分')
                 audit_context={**context,'depth':depth,'lesson':lesson}
                 audit,_=await role_call(service,job_id,'reviewer','核对讲义与原文和知识目标。检查遗漏的重要概念、条件、代码以及无依据的主张。快速模式可省略非必要细节。通过时 passed=true 且 issues 为空；不通过列出具体可修复问题。',audit_context,Audit,'正在审校知识覆盖与引用')

@@ -11,6 +11,12 @@ async def build_lesson(service, job_id, course, unit, depth):
         raise AppError('本节没有可用原文','SOURCE_UNAVAILABLE')
     selected=sources
     draft=service.store.generation(job_id) or {'blocks':[], 'next':0, 'metrics':[]}
+    import hashlib, json
+    source_version=hashlib.sha256(json.dumps(sources,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+    if draft.get('source_version',source_version)!=source_version:
+        raise AppError('本节原文已更新，请重新生成，不能混用旧草稿','SOURCE_VERSION_CHANGED',409)
+    draft['source_version']=source_version
+    service.store.save_generation(job_id,draft)
     if service.settings.configured:
         from .model_routing import freeze
         for role in ('planner','lesson','reviewer'):

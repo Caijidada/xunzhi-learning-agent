@@ -68,3 +68,11 @@ def test_restore_roundtrip_and_path_rejection(tmp_path):
     assert store.get('courses','course_demo')
     assert result['previous_backup'] != name
     with pytest.raises(AppError): restore(store,tmp_path/'backups','../study-bad.sqlite3')
+
+
+def test_blank_model_rejected(tmp_path):
+    import pytest
+    from server.app.model_settings import ModelSettings, ModelConfig
+    from server.app.domain import AppError
+    with pytest.raises(AppError):
+        ModelSettings(Settings(tmp_path)).save('lesson',ModelConfig(model='   ',base_url='https://example.com',api_key='test'))

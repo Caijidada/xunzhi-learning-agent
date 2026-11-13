@@ -69,7 +69,7 @@ def create_app(settings=None, gateway=None):
     @app.get("/api/health")
     def health():
         return {"ok": True, "api_revision": "learning-scenes-v1", "model_configured": any(registry.resolve(r).configured for r in ROLES), "model": registry.resolve("lesson").model,
-                "provider": "DeepSeek" if "deepseek" in settings.base_url else "兼容接口"}
+                "provider": "Claude" if registry.resolve("tutor").protocol=="anthropic" else "DeepSeek" if "deepseek" in registry.resolve("tutor").base_url else "兼容接口"}
 
     @app.get('/api/courses/{course_id}/evidence')
     def learning_evidence(course_id: str):

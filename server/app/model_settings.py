@@ -44,6 +44,7 @@ class ModelSettings:
         endpoint = urlsplit(config.base_url)
         if endpoint.scheme not in {'http','https'} or not endpoint.hostname or endpoint.username or endpoint.password or endpoint.query or endpoint.fragment:
             raise AppError('地址须为不含凭据和查询参数的 HTTP(S) 地址')
+        if not config.model.strip(): raise AppError('模型名称不能为空')
         data = self.read()
         previous = self.resolve(role)
         # Changing destination never silently forwards an existing secret.

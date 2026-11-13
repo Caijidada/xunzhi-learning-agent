@@ -5,7 +5,8 @@ import hashlib
 import json
 import time
 from fastapi import FastAPI, UploadFile, File, Query
-from fastapi.responses import JSONResponse, FileResponse
+from fastapi.responses import JSONResponse, FileResponse, PlainTextResponse
+from .data_management import export_course, backup, delete_course, restore
 from fastapi.staticfiles import StaticFiles
 from .config import Settings, ROOT
 from .model_routing import role_settings
@@ -60,6 +61,35 @@ def create_app(settings=None, gateway=None):
     def health():
         return {"ok": True, "api_revision": "learning-scenes-v1", "model_configured": any(registry.resolve(r).configured for r in ROLES), "model": registry.resolve("lesson").model,
                 "provider": "DeepSeek" if "deepseek" in settings.base_url else "兼容接口"}
+
+    @app.get('/api/courses/{course_id}/export')
+    def export_learning(course_id: str):
+        return PlainTextResponse(export_course(store,course_id), headers={'Content-Disposition':'attachment; filename="learning.md"'})
+
+    @app.delete('/api/courses/{course_id}')
+    def remove_learning(course_id: str):
+        return delete_course(store,course_id)
+
+    @app.post('/api/data/backup')
+    def backup_learning():
+        return {'filename':backup(store,settings.data_dir/'backups'), 'scope':'学习数据库；不含模型密钥与原 PDF 文件'}
+
+    @app.get('/api/data/backups')
+    def list_backups():
+        return {'backups':[p.name for p in sorted((settings.data_dir/'backups').glob('study-*.sqlite3'),reverse=True)]}
+
+    @app.post('/api/data/restore/{filename}')
+    def restore_learning(filename: str):
+        return restore(store,settings.data_dir/'backups',filename)
+
+    @app.get('/api/data/usage')
+    def model_usage():
+        with store.connection() as db:
+            exists=db.execute("SELECT 1 FROM sqlite_master WHERE name='agent_calls'").fetchone()
+            rows=[dict(r) for r in db.execute('SELECT * FROM agent_calls ORDER BY id DESC LIMIT 200')] if exists else []
+        for row in rows:
+            row['metrics']=json.loads(row['metrics'] or '{}')
+        return {'calls':rows,'cost_note':'未配置供应商价格，金额未知；失败请求也可能已产生费用'}
 
     @app.get("/api/courses")
     def courses():

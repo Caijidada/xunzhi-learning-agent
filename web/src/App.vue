@@ -96,6 +96,7 @@ function formatTime(t:number){return new Date(t*1000).toLocaleString('zh-CN',{mo
             <button v-if="lesson && health.model_configured" class="text-btn update-lesson" @click="regenerate" :disabled="busy"><RotateCcw :size="14"/>{{lesson.depth && lesson.depth!==depth ? (depth==='full'?'生成完整版':'生成快速版') : '更新本节'}}</button>
           </div>
           <div v-if="unit.category && unit.category!=='learn'" class="reading-notice"><span>{{unit.category==='skip'?'这部分默认不纳入学习路径。':'这部分作为可选导读。'}} {{unit.reason}}</span><button v-if="nextLearningUnit" class="text-btn" @click="selectUnit(nextLearningUnit)">直接进入正文 <ArrowRight :size="14"/></button></div>
+          <a v-if="course" class="text-btn" :href="`/api/courses/${course.id}/export`">导出讲义与学习记录</a>
           <p v-if="!reviewWait" class="lesson-summary">{{lesson?.summary||'这一节还没有准备。开始时，我们再把它整理成易于消化的内容。'}}</p>
           <div class="lesson-divider"><span></span><Leaf :size="15"/><span></span></div>
           <PreparationReview v-if="reviewWait" :key="reviewWait.id" :course="course" :unit="unit" :state="reviewWait" @enter="enterPrepared" @cancel="cancel" @source="openSource"/>

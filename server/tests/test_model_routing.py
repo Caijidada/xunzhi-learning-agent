@@ -41,3 +41,30 @@ def test_local_settings_mask_keys_and_require_new_destination_key(tmp_path):
     assert registry.resolve('lesson').api_key == 'private-key'
     with pytest.raises(AppError):
         registry.save('lesson', ModelConfig(model='new-model', base_url='https://other.example/v1'))
+
+
+def test_data_export_backup_and_delete(tmp_path):
+    from server.app.demo import seed_demo
+    from server.app.data_management import export_course, backup, delete_course
+    import sqlite3
+    store=Store(tmp_path);seed_demo(store)
+    assert '# ' in export_course(store,'course_demo')
+    name=backup(store,tmp_path/'backups')
+    with sqlite3.connect(tmp_path/'backups'/name) as db:
+        assert db.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
+    delete_course(store,'course_demo')
+    assert store.all('courses')==[]
+
+
+def test_restore_roundtrip_and_path_rejection(tmp_path):
+    import pytest
+    from server.app.demo import seed_demo
+    from server.app.data_management import backup, restore, delete_course
+    from server.app.domain import AppError
+    store=Store(tmp_path);seed_demo(store)
+    name=backup(store,tmp_path/'backups')
+    delete_course(store,'course_demo')
+    result=restore(store,tmp_path/'backups',name)
+    assert store.get('courses','course_demo')
+    assert result['previous_backup'] != name
+    with pytest.raises(AppError): restore(store,tmp_path/'backups','../study-bad.sqlite3')

@@ -104,6 +104,7 @@ class ProgressRequest(BaseModel):
 
 
 class RegenerateRequest(BaseModel):
+    fresh: bool = False
     request_id: str = Field(min_length=8, max_length=100)
     expected_revision: int = Field(ge=0)
     depth: Literal['quick','full'] = 'full'

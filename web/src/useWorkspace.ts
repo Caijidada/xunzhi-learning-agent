@@ -156,11 +156,11 @@ export function useWorkspace() {
       error.value=e instanceof Error?e.message:'切换讲义失败，请重试'
     } finally { switchingDepth.value=false }
   }
-  async function regenerate() {
+  async function regenerate(fresh=false) {
     if(!course.value || !unit.value || busy.value) return
     await guard(async()=>{
       const context={courseId:course.value!.id,unitId:unit.value!.id,review:depth.value==='full'}
-      const j=await api<Job>(`/courses/${course.value!.id}/units/${unit.value!.id}/regenerate`,{method:'POST',body:JSON.stringify({request_id:requestId(),expected_revision:lesson.value?.revision??0,depth:depth.value})})
+      const j=await api<Job>(`/courses/${course.value!.id}/units/${unit.value!.id}/regenerate`,{method:'POST',body:JSON.stringify({request_id:requestId(),expected_revision:lesson.value?.revision??0,depth:depth.value,fresh})})
       await watchJob(j,context)
     })
   }

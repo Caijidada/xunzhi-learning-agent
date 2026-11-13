@@ -45,6 +45,7 @@ const originalPages = computed(() => {
 })
 const actionLabels:Record<string,string>={answer:'围绕你的问题',clarify:'先弄清卡在哪里',reexplain:'换一种讲法',worked_example:'用一个例子理解',step_diagram:'我们分步看',micro_exercise:'试着用一下'}
 const eventLabels:Record<string,string>={question:'学习提问',understood:'自述已理解',confused:'待解疑问',practice:'练习记录',skip:'已跳过',correction:'你的更正',note:'学习笔记'}
+async function deleteCourse(){if(!course.value||busy.value||!window.confirm('删除这门课程及关联记录？已有备份保留。'))return;await guard(async()=>{await api('/courses/'+course.value!.id,{method:'DELETE'});window.location.reload()})}
 async function handleFile(file?:File){if(!file)return;showUpload.value=false;await upload(file)}
 function onDrop(e:DragEvent){dragging.value=false;handleFile(e.dataTransfer?.files[0])}
 async function askCode(text:string, blockIndex:number|null=null){selectionBlock.value=blockIndex;rightCollapsed.value=false;selected.value=text.slice(0,3000);message.value='请逐行解释选中的代码，并说明它在这里的作用。';await nextTick();document.querySelector<HTMLTextAreaElement>('.chat-composer textarea')?.focus()}
@@ -94,9 +95,11 @@ function formatTime(t:number){return new Date(t*1000).toLocaleString('zh-CN',{mo
               </label>
             </div>
             <small v-if="lesson?.depth && lesson.depth!==depth">当前显示{{lesson.depth==='full'?'完整':'快速'}}版</small>
-            <button v-if="lesson && health.model_configured" class="text-btn update-lesson" @click="regenerate" :disabled="busy"><RotateCcw :size="14"/>{{lesson.depth && lesson.depth!==depth ? (depth==='full'?'生成完整版':'生成快速版') : '更新本节'}}</button>
+            <button v-if="lesson && health.model_configured" class="text-btn" :disabled="busy" @click="regenerate(true)">用当前配置重新生成</button>
+            <button v-if="lesson && health.model_configured" class="text-btn update-lesson" @click="regenerate()" :disabled="busy"><RotateCcw :size="14"/>{{lesson.depth && lesson.depth!==depth ? (depth==='full'?'生成完整版':'生成快速版') : '更新本节'}}</button>
           </div>
           <div v-if="unit.category && unit.category!=='learn'" class="reading-notice"><span>{{unit.category==='skip'?'这部分默认不纳入学习路径。':'这部分作为可选导读。'}} {{unit.reason}}</span><button v-if="nextLearningUnit" class="text-btn" @click="selectUnit(nextLearningUnit)">直接进入正文 <ArrowRight :size="14"/></button></div>
+          <button v-if="course" class="text-btn" :disabled="busy" @click="deleteCourse">删除当前课程</button>
           <LearningEvidence v-if="course" :course-id="course.id" @source="openSource"/>
           <a v-if="course" class="text-btn" :href="`/api/courses/${course.id}/export`">导出讲义与学习记录</a>
           <p v-if="!reviewWait" class="lesson-summary">{{lesson?.summary||'这一节还没有准备。开始时，我们再把它整理成易于消化的内容。'}}</p>

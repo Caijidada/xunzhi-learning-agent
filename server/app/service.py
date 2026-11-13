@@ -33,7 +33,7 @@ class LearningService:
         return self._gateway or ModelGateway(self.settings, ledger=self.ledger)
 
     def submit(self, key, kind, payload):
-        if kind == 'regenerate':
+        if kind == 'regenerate' and not payload.get('fresh'):
             key = self.store.resumable_regeneration(payload) or key
         job = self.store.new_job(key, kind, payload)
         freeze(self.store, job["id"], self._settings, kind)

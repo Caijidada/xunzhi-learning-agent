@@ -162,7 +162,7 @@ def create_app(settings=None, gateway=None):
         if not registry.resolve('lesson').configured:
             raise AppError('请先配置模型', 'MODEL_NOT_CONFIGURED', 503)
         return service.submit(f'regenerate:{course_id}:{unit_id}:{req.request_id}', 'regenerate',
-                              {'course_id': course_id, 'unit_id': unit_id, 'expected_revision': req.expected_revision, 'depth': req.depth})
+                              {'course_id': course_id, 'unit_id': unit_id, 'expected_revision': req.expected_revision, 'depth': req.depth, 'fresh':req.fresh})
 
     @app.post('/api/courses/{course_id}/units/{unit_id}/activate')
     def activate(course_id: str, unit_id: str, depth: Literal['full','quick'], revision: int = Query(ge=0)):

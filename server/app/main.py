@@ -14,7 +14,8 @@ from .model_settings import ModelSettings, ModelConfig, ROLES
 from .provider import ModelGateway
 from .usage import Budget, run_identity
 from .learning_evidence import concept_evidence
-from .portable_backup import create_archive
+from .portable_backup import create_archive, import_archive
+import tempfile
 import uuid
 from pydantic import BaseModel
 from .store import Store, uid
@@ -86,6 +87,17 @@ def create_app(settings=None, gateway=None):
     def archive_learning():
         path=create_archive(store,settings.data_dir)
         return FileResponse(path,media_type='application/zip',filename=path.name)
+
+    @app.post('/api/data/archive/import')
+    async def import_learning_archive(file: UploadFile = File(...)):
+        with tempfile.TemporaryFile() as temp:
+            size=0
+            while chunk := await file.read(1024*1024):
+                size+=len(chunk)
+                if size>512*1024*1024: raise AppError('资料包最大支持 512 MB')
+                temp.write(chunk)
+            temp.seek(0)
+            return import_archive(store,settings.data_dir,temp)
 
     @app.post('/api/data/backup')
     def backup_learning():

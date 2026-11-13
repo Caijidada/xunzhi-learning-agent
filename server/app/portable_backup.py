@@ -38,3 +38,65 @@ def create_archive(store, data_dir):
             archive.unlink(missing_ok=True)
             raise
     return archive
+
+
+def import_archive(store, data_dir, archive):
+    """Validate in a staging directory before replacing any live learning data."""
+    import shutil
+    from .store import Store
+    with store.connection() as db:
+        if db.execute("SELECT 1 FROM jobs WHERE status IN ('running','queued') LIMIT 1").fetchone():
+            raise AppError('请先停止全部任务再导入资料包','TASK_RUNNING',409)
+    with tempfile.TemporaryDirectory() as folder:
+        stage=Path(folder)
+        try:
+            with zipfile.ZipFile(archive) as z:
+                infos=z.infolist()
+                if sum(i.file_size for i in infos)>1024*1024*1024 or len(infos)>10000:
+                    raise AppError('资料包解压后过大')
+                names=[i.filename for i in infos]
+                if len(names)!=len(set(names)): raise AppError('资料包包含重复文件')
+                manifest=json.loads(z.read('manifest.json'))
+                if manifest.get('version')!=1 or manifest.get('database')!='study.sqlite3':raise AppError('不支持的资料包版本')
+                allowed={'manifest.json','study.sqlite3'}
+                for item in manifest['documents']:
+                    name=item['file']
+                    if not name.startswith('documents/') or Path(name).name!=name.split('/',1)[1] or not name.endswith('.pdf'):raise AppError('无效的资料路径')
+                    allowed.add(name)
+                if set(names)!=allowed:raise AppError('资料包包含未声明文件')
+                for name in allowed:
+                    target=stage/name;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(z.read(name))
+                for item in manifest['documents']:
+                    if hashlib.sha256((stage/item['file']).read_bytes()).hexdigest()!=item['sha256']:raise AppError('原始资料校验失败')
+            with sqlite3.connect(stage/'study.sqlite3') as db:
+                if db.execute('PRAGMA integrity_check').fetchone()[0]!='ok':raise AppError('数据库完整性校验失败')
+                tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                if not {'documents','courses','units','lessons','progress','jobs'}.issubset(tables):raise AppError('资料包数据库结构不完整')
+                mapped={d['id']:d for d in manifest['documents']}
+                for identity,raw in db.execute('SELECT id,data FROM documents').fetchall():
+                    doc=json.loads(raw)
+                    if doc.get('path'):
+                        if identity not in mapped or doc['path']!=mapped[identity]['file']:raise AppError('资料索引与原文件不一致')
+        except (zipfile.BadZipFile,KeyError,ValueError,sqlite3.DatabaseError) as exc:
+            raise AppError('无法读取资料包，请检查格式与完整性') from exc
+        # New unique paths preserve existing PDFs and the automatic rollback database.
+        destination=data_dir/'documents'/f'import-{time.time_ns()}'
+        safety=backup(store,data_dir/'backups')
+        destination.mkdir(parents=True)
+        try:
+            with sqlite3.connect(stage/'study.sqlite3') as db:
+                for item in manifest['documents']:
+                    target=destination/Path(item['file']).name
+                    shutil.copyfile(stage/item['file'],target)
+                    row=db.execute('SELECT data FROM documents WHERE id=?',(item['id'],)).fetchone()
+                    doc=json.loads(row[0]);doc['path']=str(target.resolve())
+                    db.execute('UPDATE documents SET data=? WHERE id=?',(json.dumps(doc,ensure_ascii=False),item['id']))
+                db.commit()
+                with store.connection() as live:db.backup(live)
+            Store(data_dir)  # Add current-version tables omitted by an older archive.
+            store.interrupt_running()
+        except BaseException:
+            with sqlite3.connect(data_dir/'backups'/safety) as source, store.connection() as live:source.backup(live)
+            shutil.rmtree(destination)
+            raise
+    return {'restored':True,'previous_backup':safety}

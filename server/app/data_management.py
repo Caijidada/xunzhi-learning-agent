@@ -39,8 +39,9 @@ def delete_course(store, course_id):
         jobs=[r[0] for r in db.execute("SELECT id FROM jobs WHERE json_extract(payload,'$.course_id')=?",(course_id,))]
         tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         for job in jobs:
-            db.execute('DELETE FROM generation_drafts WHERE id=? OR id LIKE ?',(job,job+':%'))
-            if 'model_runs' in tables: db.execute('DELETE FROM model_runs WHERE job_id=? OR job_id LIKE ?',(job,job+':%'))
+            if 'http_usage' in tables: db.execute('DELETE FROM http_usage WHERE job_id=?',(job,))
+            db.execute('DELETE FROM generation_drafts WHERE id=? OR substr(id,1,?)=?',(job,len(job)+1,job+':'))
+            if 'model_runs' in tables: db.execute('DELETE FROM model_runs WHERE job_id=? OR substr(job_id,1,?)=?',(job,len(job)+1,job+':'))
             if 'agent_calls' in tables: db.execute('DELETE FROM agent_calls WHERE job_id=?',(job,))
             db.execute('DELETE FROM jobs WHERE id=?',(job,))
         for table in ('units','progress','events','turns','rewards'):

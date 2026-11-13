@@ -274,6 +274,14 @@ def create_app(settings=None, gateway=None):
             raise AppError("内置示例没有 PDF 文件", "NOT_FOUND", 404)
         return FileResponse(doc["path"], media_type="application/pdf", content_disposition_type="inline", filename=doc["filename"])
 
+    @app.get('/api/jobs/{job_id}/stages')
+    def job_stages(job_id: str):
+        store.job(job_id)
+        with store.connection() as db:
+            exists=db.execute("SELECT 1 FROM sqlite_master WHERE name='agent_calls'").fetchone()
+            stages=[dict(row) for row in db.execute('SELECT id,role,model,status,duration_ms FROM agent_calls WHERE job_id=? ORDER BY id',(job_id,))] if exists else []
+        return {'stages':stages}
+
     @app.get("/api/jobs/{job_id}")
     def job(job_id: str):
         return service.public_job(store.job(job_id))

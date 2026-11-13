@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from 'vue'
 import { BookOpen, ArrowUpRight, ArrowRight, ChevronRight, ChevronDown, Plus, Upload, X, Sparkles, Clock3, Bookmark, Check, MessageCircle, Send, FileText, Settings2, CircleHelp, Layers3, Leaf, Library, History, RotateCcw, LoaderCircle, PanelLeftClose, Menu, Quote, Lightbulb, SlidersHorizontal } from '@lucide/vue'
+import TaskStages from './components/TaskStages.vue'
 import CoursePreferences from './components/CoursePreferences.vue'
 import LearningEvidence from './components/LearningEvidence.vue'
 import ModelSettings from './components/ModelSettings.vue'
@@ -106,6 +107,7 @@ function formatTime(t:number){return new Date(t*1000).toLocaleString('zh-CN',{mo
           <a v-if="course" class="text-btn" :href="`/api/courses/${course.id}/export`">导出讲义与学习记录</a>
           <p v-if="!reviewWait" class="lesson-summary">{{lesson?.summary||'这一节还没有准备。开始时，我们再把它整理成易于消化的内容。'}}</p>
           <div class="lesson-divider"><span></span><Leaf :size="15"/><span></span></div>
+          <TaskStages v-if="job && reviewWait" :job-id="job.id" :status="job.status"/>
           <PreparationReview v-if="reviewWait" :key="reviewWait.id" :course="course" :unit="unit" :state="reviewWait" @enter="enterPrepared" @cancel="cancel" @source="openSource"/>
           <template v-else-if="lesson">
             <details v-if="lesson.knowledge_plan?.length" class="source-appendix"><summary>本节学习目标与来源</summary><p>以下为模型提取与审校的目标，不代表你已经掌握。可打开来源核对。</p><section v-for="(objective,n) in lesson.knowledge_plan" :key="n"><h3>{{objective.concept}}</h3><p>{{objective.goal}}</p><button v-for="id in objective.source_ids" :key="id" class="text-btn" @click="openSource(id)">查看原文</button></section></details>

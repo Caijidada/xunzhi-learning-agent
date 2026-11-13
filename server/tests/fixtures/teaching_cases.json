@@ -1,0 +1,6 @@
+[
+  {"id":"harness-boundary","sources":[{"id":"s1","text":"Model 提出写文件意图，Harness 校验权限并调用工具，Environment 中的文件在执行成功后改变。权限被拒绝时文件不改变。"}],"required_phrases":["权限","文件"],"human_checks":["不把模型意图当成已执行","禁止写入情境没有环境状态变化"]},
+  {"id":"system-role","sources":[{"id":"s2","text":"{\"role\": \"system\", \"content\": \"Follow the rules\"}"}],"required_phrases":["system"],"human_checks":["解释选中的 system 而非历史 assistant","区分角色字段和内容字段"]},
+  {"id":"code-preservation","sources":[{"id":"s3","text":"def total(xs):\n    return sum(xs)\n\nprint(total([1, 2]))"}],"required_phrases":["sum","return"],"human_checks":["保留缩进和函数参数","明确走读不是实际执行"]},
+  {"id":"conditional-claim","sources":[{"id":"s4","text":"只有前缀完全一致时才可能复用缓存；在开头插入变化的时间戳会破坏后续共同前缀。"}],"required_phrases":["前缀","时间戳"],"human_checks":["保留完全一致条件","不把缓存复用说成任何请求都会命中"]}
+]

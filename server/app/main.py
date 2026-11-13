@@ -35,6 +35,10 @@ def create_app(settings=None, gateway=None):
     @asynccontextmanager
     async def lifespan(app):
         store.interrupt_running()
+        with store.connection() as db:
+            db.execute("UPDATE http_usage SET status='interrupted' WHERE status='running'")
+            if db.execute("SELECT 1 FROM sqlite_master WHERE name='agent_calls'").fetchone():
+                db.execute("UPDATE agent_calls SET status='interrupted' WHERE status='running'")
         seed_demo(store)
         yield
         await service.close()

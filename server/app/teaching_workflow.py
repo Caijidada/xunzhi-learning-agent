@@ -44,8 +44,8 @@ async def role_call(service, job_id, role, instruction, context, schema, label):
     with service.store.connection() as db:
         db.execute('CREATE TABLE IF NOT EXISTS agent_calls(id INTEGER PRIMARY KEY,job_id TEXT,role TEXT,model TEXT,status TEXT,duration_ms INTEGER,metrics TEXT)')
         attempts = db.execute('SELECT COUNT(*) FROM agent_calls WHERE job_id=?',(job_id,)).fetchone()[0]
-    if attempts >= 120:
-        raise AppError('本任务已达到 120 次角色调用上限，请缩小学习单元后重试','TASK_BUDGET_EXCEEDED',409)
+    if attempts >= service.ledger.budget().max_requests:
+        raise AppError('本任务已达到配置的角色调用上限，可调整预算后继续','TASK_BUDGET_EXCEEDED',409)
     settings = freeze(service.store, job_id+':'+role, service._settings, role)
     service.store.update_job(job_id,'running',label)
     gateway = service._gateway or ModelGateway(settings, ledger=service.ledger)

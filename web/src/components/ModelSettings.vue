@@ -22,7 +22,7 @@ async function backup(){try{const r=await api<{filename:string;scope:string}>('/
 const labels:Record<string,string>={planner:'课程规划',lesson:'讲义生成',tutor:'辅导答疑',reviewer:'内容审校'}
 onMounted(async()=>{try{configs.value=await api('/model-settings')}catch(e){notice.value=String(e)}})
 async function save(role:string,test=false){pending.value=true;notice.value='';try{
- const c=configs.value[role]!;configs.value=await api('/model-settings/'+role,{method:'PUT',body:JSON.stringify({model:c.model,base_url:c.base_url,timeout:c.timeout,protocol:c.protocol??'chat_completions',...(c.api_key?{api_key:c.api_key}:{})})});emit('saved')
+ const c=configs.value[role]!;const saved=await api<Record<string,Config>>('/model-settings/'+role,{method:'PUT',body:JSON.stringify({model:c.model,base_url:c.base_url,timeout:c.timeout,protocol:c.protocol??'chat_completions',...(c.api_key?{api_key:c.api_key}:{})})});configs.value[role]=saved[role]!;emit('saved')
  if(test){const r=await api<{ok:boolean}>('/model-settings/'+role+'/test',{method:'POST'});notice.value=r.ok?'连接和结构化输出测试通过':'模型未返回预期结果'}else notice.value='已保存，新任务立即生效'
 }catch(e){notice.value=String(e)}finally{pending.value=false}}
 </script>

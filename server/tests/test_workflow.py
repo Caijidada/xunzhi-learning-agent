@@ -490,3 +490,8 @@ def test_remote_origin_cannot_change_local_settings(tmp_path):
         response=c.put('/api/usage-budget',json={'max_requests':3},headers={'Origin':'https://unrelated.example'})
         assert response.status_code==403
         assert c.get('/api/usage-ledger').json()['budget']['max_requests']==120
+
+
+def test_health_reports_current_workflow_revision(tmp_path):
+    with TestClient(create_app(Settings(tmp_path))) as c:
+        assert c.get('/api/health').json()['api_revision']=='learning-workflows-v2'

@@ -70,16 +70,17 @@ def restore(store, directory, filename):
     with store.connection() as db:
         if db.execute("SELECT 1 FROM jobs WHERE status IN ('running','queued') LIMIT 1").fetchone():
             raise AppError('请先停止所有生成任务再恢复','TASK_RUNNING',409)
+    import tempfile
+    from .backup_validation import prepare_database
     try:
-        with sqlite3.connect(f'file:{path}?mode=ro',uri=True) as source:
-            if source.execute('PRAGMA integrity_check').fetchone()[0]!='ok':
-                raise AppError('备份完整性检查失败')
-            tables={r[0] for r in source.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            if not {'documents','courses','units','lessons','progress','jobs'}.issubset(tables):
-                raise AppError('备份不是循知学习数据库')
+        with tempfile.TemporaryDirectory() as folder:
+            candidate=Path(folder)/'study.sqlite3'
+            with sqlite3.connect(f'file:{path}?mode=ro',uri=True) as source, sqlite3.connect(candidate) as target:
+                source.backup(target)
+            prepare_database(candidate)
             safety=backup(store,directory)
-            with store.connection() as target: source.backup(target)
-        store.interrupt_running()
+            with sqlite3.connect(candidate) as source, store.connection() as target:
+                source.backup(target)
         return {'restored':filename,'previous_backup':safety}
     except sqlite3.DatabaseError as exc:
         raise AppError('无法恢复此备份，数据库格式无效') from exc

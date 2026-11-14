@@ -1,0 +1,25 @@
+"""Disposable browser acceptance environment; model output is explicitly synthetic."""
+import asyncio
+from pathlib import Path
+import sys
+import tempfile
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import uvicorn
+from server.app.main import create_app
+from server.app.config import Settings
+
+class FixtureGateway:
+    async def generate(self,instruction,context,schema):
+        await asyncio.sleep(.3)
+        ids=[s['id'] for s in context.get('sources',[])][:1]
+        if schema.__name__=='KnowledgePlan':return {'objectives':[{'concept':'工具调用','goal':'区分意图与执行','source_ids':ids,'essential':True}]},{}
+        if schema.__name__=='Audit':return {'passed':True,'issues':[],'covered_concepts':['工具调用']},{}
+        if schema.__name__=='SourceRequest':return {'action':'finish'},{}
+        block={'type':'text','title':'界面验收用合成讲义','body':'这是固定测试内容，不代表模型生成质量。模型提出意图后，需要工具执行才会改变环境。','source_ids':ids}
+        if schema.__name__=='Lesson':return {'title':'界面验收','summary':'隔离测试：不改动真实学习数据','blocks':[block,{'type':'quiz','title':'验收练习','body':'什么会改变环境？','source_ids':ids,'options':['只有模型意图','工具实际执行'],'answer':1,'explanation':'执行才改变环境'}]},{}
+        if schema.__name__=='TutorResponse':return {'action':'answer','reason':'隔离界面验收','teaching':{'goal':'核对选区','approach':'直接说明','success_signal':'用户能区分意图与执行'},'blocks':[block]},{}
+        raise ValueError('Unsupported fixture schema')
+
+if __name__=='__main__':
+    with tempfile.TemporaryDirectory() as folder:
+        uvicorn.run(create_app(Settings(Path(folder),api_key='synthetic-test-only'),FixtureGateway()),host='127.0.0.1',port=8012)

@@ -15,6 +15,7 @@ from .provider import ModelGateway
 from .usage import Budget, run_identity
 from .learning_evidence import concept_evidence
 from .diagnostics import diagnostic_report
+from .source_cleanup import inspect_sources, cleanup_sources
 from .course_preferences import CoursePreferences, save_preferences
 from .portable_backup import create_archive, import_archive
 import tempfile
@@ -130,6 +131,14 @@ def create_app(settings=None, gateway=None):
     @app.post('/api/data/restore/{filename}')
     def restore_learning(filename: str):
         return restore(store,settings.data_dir/'backups',filename)
+
+    @app.get('/api/data/source-storage')
+    def source_storage():
+        return inspect_sources(store,settings.data_dir)[1]
+
+    @app.post('/api/data/source-storage/cleanup')
+    def clean_source_storage():
+        return cleanup_sources(store,settings.data_dir)
 
     @app.get('/api/diagnostics')
     def diagnostics():

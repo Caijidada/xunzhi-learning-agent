@@ -1,6 +1,7 @@
 import { scanFolder } from './scan'
 import { createIndex, type Anchor, type ProjectFile } from './retrieval'
 import { projectGuide } from './guide'
+import { importLinks } from './imports'
 
 export type Work =
   | { kind: 'scan'; files: File[]; paths: string[] }
@@ -24,7 +25,7 @@ self.onmessage = async ({ data }: MessageEvent<Work>) => {
       index = createIndex(project.files)
       const guide = projectGuide(project.files)
       // The UI receives a single snapshot. Token sets and all searching stay off the main thread.
-      self.postMessage({kind:'ready', project, guide, overview:index.overview()})
+      self.postMessage({kind:'ready', project, guide, links:importLinks(project.files), overview:index.overview()})
     } else {
       const sources = index.search(data.query, data.focus, data.currentPath)
       self.postMessage({kind:'hits', sources, seq:data.seq})

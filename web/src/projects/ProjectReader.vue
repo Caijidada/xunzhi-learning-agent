@@ -12,7 +12,7 @@ import SourcePreview from './SourcePreview.vue'
 import SourcePane from './SourcePane.vue'
 
 const emit = defineEmits<{settings:[]}>()
-const {path,snapshot,guide,models,overview,summary,selected,question,turns,hits,progress,error,pending,
+const {path,snapshot,guide,links,models,overview,summary,selected,question,turns,hits,progress,error,pending,
   canAsk,localOnly,history,searching,selectionError,autoGuide,scan,close,send,abort,generate,loadModels} = useProject()
 const input = ref<HTMLInputElement>()
 const pane = ref<InstanceType<typeof SourcePane>>()
@@ -28,6 +28,8 @@ const showTree = ref(true)
 const showChat = ref(true)
 const tree = computed(()=>fileTree(snapshot.value?.files ?? [],filter.value))
 const file = computed(()=>snapshot.value?.files.find(f=>f.path===path.value))
+const related = computed(()=>links.value?.get(path.value) ?? [])
+const showLinks = ref(false)
 const skipped = computed(()=>Object.values(snapshot.value?.skipped ?? {}).reduce((a,b)=>a+b,0))
 const back = ref<{path:string;line:number;focus:Anchor|null}[]>([])
 const positions = new Map<string,number>()
@@ -56,6 +58,7 @@ function current() {
     focus:selected.value ? {...selected.value} : null}
 }
 async function openFile(next:string, anchor?:Anchor, previous?:number) {
+  showLinks.value = false
   const prior = current()
   positions.set(prior.path,prior.line)
   if (previous === undefined && (next !== path.value || anchor))
@@ -169,7 +172,17 @@ function keydown(e:KeyboardEvent) {
             <div class="source-head">
               <button class="text-btn" @click="openFile('')">导读</button><ChevronRight :size="14"/>
               <strong :title="path">{{path}}</strong>
+              <button v-if="related.length" class="text-btn" :aria-expanded="showLinks" @click="showLinks=!showLinks">
+                关联文件 {{related.length}}
+              </button>
               <button class="icon-btn" aria-label="在文件内查找" @click="pane?.find()"><Search :size="16"/></button>
+            </div>
+            <div v-if="showLinks && related.length" class="related">
+              <button v-for="link in related" :key="link.direction+link.path" @click="jump(link)">
+                <small>{{link.direction==='imports'?'导入了':'被导入于'}}</small>
+                <span>{{link.path}}{{link.symbol?' · '+link.symbol:''}} · L{{link.start}}</span>
+                <ArrowUpRight :size="14"/>
+              </button>
             </div>
             <SourcePane ref="pane" :key="path" :file="file" @select="selected=$event"/>
             <footer class="source-foot">

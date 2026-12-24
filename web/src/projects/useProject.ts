@@ -2,6 +2,7 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { api } from '../api'
 import type { Anchor, Snippet } from './retrieval'
 import type { projectGuide } from './guide'
+import type { importLinks } from './imports'
 import type { ProjectSnapshot, Work } from './project.worker'
 
 export type Answer = { blocks:{title:string;body:string;source_ids:string[]}[] }
@@ -13,6 +14,7 @@ type Selection = Anchor | null
 export function useProject() {
   const snapshot = shallowRef<ProjectSnapshot>()
   const guide = shallowRef<ReturnType<typeof projectGuide>>()
+  const links = shallowRef<ReturnType<typeof importLinks>>()
   const selected = ref<Selection>(null)
   const path = ref('')
   const question = ref('')
@@ -54,7 +56,7 @@ export function useProject() {
     worker = undefined
     clearTimeout(debounce)
     seq++
-    snapshot.value = guide.value = summary.value = undefined
+    snapshot.value = guide.value = summary.value = links.value = undefined
     turns.value = []
     overview.value = hits.value = []
     error.value = selectionError.value = question.value = path.value = ''
@@ -84,6 +86,7 @@ export function useProject() {
       if (data.kind === 'ready') {
         progress.value = null
         guide.value = data.guide
+        links.value = data.links
         overview.value = hits.value = data.overview
         snapshot.value = data.project
         if (withGuide) void generate('overview')
@@ -175,6 +178,6 @@ export function useProject() {
     error.value = ''
   }
   onBeforeUnmount(close)
-  return {path, snapshot, selected, guide, overview, summary, models, canAsk, localOnly, history, turns, hits,
+  return {path, snapshot, selected, guide, links, overview, summary, models, canAsk, localOnly, history, turns, hits,
     progress, searching, selectionError, error, pending, question, autoGuide, scan, close, send, generate, abort, loadModels}
 }

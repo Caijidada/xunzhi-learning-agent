@@ -50,6 +50,12 @@ progress{width:100%;accent-color:var(--green)}
 .reading{grid-area:reading}
 .source-head,.source-foot{justify-content:space-between;flex-shrink:0;padding:8px 17px;font-size:12px}
 .source-head{border-bottom:1px solid var(--edge);color:#456653}
+.related{overflow:auto;flex-shrink:0;max-height:35%;padding:6px 12px;background:#f8faf6;border-bottom:1px solid var(--edge)}
+.related button{display:flex;align-items:center;gap:10px;padding:9px;width:100%;color:#305d46;text-align:left;border-radius:6px}
+.related button:hover{background:var(--tint)}
+.related small{flex:none;font-size:12px;color:#64796a}
+.related span{font:12px/1.6 ui-monospace,monospace;overflow-wrap:anywhere;flex:1}
+.intro-copy{overflow-wrap:anywhere}
 .source-head strong{flex:1;font:500 13px ui-monospace,monospace;direction:rtl;text-align:left;unicode-bidi:plaintext}
 .source-foot{border-top:1px solid var(--edge);color:#557061;background:#fbfcf9;min-height:40px}
 .overview-scroll{padding:clamp(22px,3vw,52px) clamp(22px,3.2vw,66px) 60px}

@@ -4,7 +4,7 @@
   <g font-family="system-ui,'PingFang SC','Microsoft YaHei',sans-serif">
     <text x="54" y="59" fill="#b6c9a8" font-size="16" letter-spacing="4">XUNZHI</text>
     <text x="50" y="148" fill="#fffaf0" font-size="77" font-weight="650" letter-spacing="5">循知</text>
-    <text x="56" y="196" fill="#e0e7d6" font-size="23">从一本 PDF 开始的个人学习 Agent</text>
+    <text x="56" y="196" fill="#e0e7d6" font-size="23">读教材、读源码，遇到疑问随时问</text>
   </g>
   <g fill="none" stroke-linejoin="round" stroke-linecap="round">
     <path d="m690 129 168 67 202-82-168-66z" fill="#264c40" stroke="#81a48a" stroke-width="2"/>

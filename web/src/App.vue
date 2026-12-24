@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick } from 'vue'
-import { BookOpen, ArrowUpRight, ArrowRight, ChevronRight, ChevronDown, Plus, Upload, X, Sparkles, Clock3, Bookmark, Check, MessageCircle, Send, FileText, Settings2, CircleHelp, Layers3, Leaf, Library, History, RotateCcw, LoaderCircle, PanelLeftClose, Menu, Quote, Lightbulb, SlidersHorizontal } from '@lucide/vue'
+import { ref, computed, watch, nextTick, defineAsyncComponent } from 'vue'
+import { FolderCode, BookOpen, ArrowUpRight, ArrowRight, ChevronRight, ChevronDown, Plus, Upload, X, Sparkles, Clock3, Bookmark, Check, MessageCircle, Send, FileText, Settings2, CircleHelp, Layers3, Leaf, Library, History, RotateCcw, LoaderCircle, PanelLeftClose, Menu, Quote, Lightbulb, SlidersHorizontal } from '@lucide/vue'
 import TaskStages from './components/TaskStages.vue'
 import CoursePreferences from './components/CoursePreferences.vue'
 import LearningEvidence from './components/LearningEvidence.vue'
@@ -19,6 +19,18 @@ const {switchDepth,stoppedNotice,reviewWait,enterPrepared,selectionBlock,locatio
 const {leftCollapsed,rightCollapsed,rightWidth,resizeStart,resizeMove,resizeEnd,resizeKey}=usePanels()
 function toggleLeft(){leftCollapsed.value=!leftCollapsed.value;sidebar.value=!leftCollapsed.value}
 const showUpload=ref(false),showSettings=ref(false),sidebar=ref(false),dragging=ref(false),fileInput=ref<HTMLInputElement|null>(null)
+const ProjectReader = defineAsyncComponent(() => import('./projects/ProjectReader.vue'))
+const projectReader = ref<{loadModels:()=>Promise<void>}>()
+const projectOpened = ref(false)
+function openProject() {
+  showUpload.value = false
+  projectOpened.value = true
+  view.value = 'project'
+}
+function refreshModels() {
+  guard(async () => { health.value = await api<typeof health.value>('/health') })
+  projectReader.value?.loadModels()
+}
 const activeScene=ref<Block|null>(null)
 watch(()=>unit.value?.id,()=>{activeScene.value=null})
 
@@ -58,11 +70,11 @@ function formatTime(t:number){return new Date(t*1000).toLocaleString('zh-CN',{mo
   <div class="app-shell">
     <header class="topbar">
       <button class="brand" @click="view='learn'"><span class="brand-symbol"><Layers3 :size="23" :stroke-width="1.7"/></span><span>循知<small>让理解发生</small></span></button>
-      <nav class="main-nav" :style="{'--tab': ['learn','library','memory'].indexOf(view)}" aria-label="主导航"><button :class="{active:view==='learn'}" @click="view='learn'"><BookOpen :size="16"/>学习空间</button><button :class="{active:view==='library'}" @click="view='library'"><Library :size="16"/>我的资料</button><button :class="{active:view==='memory'}" @click="view='memory'"><History :size="16"/>学习记录</button></nav>
+      <nav class="main-nav" :style="{'--tab': ['learn','project','library','memory'].indexOf(view)}" aria-label="主导航"><button :class="{active:view==='learn'}" @click="view='learn'"><BookOpen :size="16"/>学习空间</button><button :class="{active:view==='project'}" @click="openProject" title="读项目"><FolderCode :size="16"/>读项目</button><button :class="{active:view==='library'}" @click="view='library'"><Library :size="16"/>我的资料</button><button :class="{active:view==='memory'}" @click="view='memory'"><History :size="16"/>学习记录</button></nav>
       <div class="top-actions"><button class="button subtle small" @click="showUpload=true" :disabled="busy"><Plus :size="16"/> 导入资料</button><button class="icon-btn settings-button" @click="showSettings=true" aria-label="模型设置"><Settings2 :size="19"/></button><span class="avatar">我</span></div>
     </header>
 
-    <div v-if="!loading && health.api_revision!=='learning-workflows-v2'" class="error-banner" role="alert">页面已更新，但后台服务仍是旧版本。请停止原项目进程，再运行 .venv/bin/python scripts/dev.py，然后刷新页面。</div>
+    <div v-if="!loading && health.api_revision!=='learning-workflows-v3'" class="error-banner" role="alert">页面已更新，但后台服务仍是旧版本。请停止原项目进程，再运行 .venv/bin/python scripts/dev.py，然后刷新页面。</div>
     <div v-if="error" class="error-banner" role="alert"><CircleHelp :size="17"/><span>{{error}}</span><button class="icon-btn" @click="error=''" aria-label="关闭提示"><X :size="16"/></button></div>
     <div v-if="stoppedNotice" role="status" class="stop-notice">{{stoppedNotice}}</div>
     <div v-if="!(job?.status==='cancelled' && ['prepare','regenerate'].includes(job.kind)) && !(reviewWait && reviewWait.id===job?.id && view==='learn') && job && job.status!=='completed'" class="job-banner" :role="job.status==='failed'?'alert':'status'" :class="{'job-error':['failed','interrupted'].includes(job.status)}"><LoaderCircle v-if="busy" :size="15" class="spin"/><span>{{job.error?.message || job.message || '正在准备…'}}</span><button v-if="busy" class="text-btn" @click="cancel">停止</button><button v-else-if="['failed','interrupted','cancelled'].includes(job.status)" class="text-btn" @click="retry"><RotateCcw :size="13"/>继续尝试</button></div>
@@ -157,14 +169,15 @@ function formatTime(t:number){return new Date(t*1000).toLocaleString('zh-CN',{mo
 
     <main v-else-if="view==='memory'" class="collection-page memory-page"><div class="page-intro"><div><span class="eyebrow">A LITTLE FURTHER, EVERY TIME</span><h1>学习记录</h1><p>回看本课程最近 100 条提问、练习和理解记录。</p></div><span class="pill"><History :size="14"/>{{course?.title}}</span></div><div class="memory-layout"><div class="memory-list"><div v-if="!activeEvents.length" class="empty-state"><Bookmark :size="35" :stroke-width="1.3"/><h2>你的第一条学习记录，正在路上</h2><p>提一个疑问、完成一道练习，或告诉我你理解了。<br/>这些真实的反馈，会留在这里。</p><button class="button" @click="view='learn'">回到学习 <ArrowRight :size="15"/></button></div><ReviewCard v-for="e in activeEvents" :key="e.id" :event="e" :course-id="course!.id" :unit="course?.units.find(u=>u.id===e.unit_id)" :label="eventLabels[e.kind]||e.kind" :time="formatTime(e.created)" @revisit="revisit(e)" @saved="guard(reloadRecords)" @source="openSource" /></div><aside class="memory-explanation"><Leaf :size="23"/><h3>怎么复习</h3><p>从一条记录回到教材，重新推导或作答，再写下自己的理解。</p><p>标为待复习的记录会参与每日任务安排。</p></aside></div></main>
 
-    <main v-else class="empty-state"><h1>暂时没有打开课程</h1><p>检查服务连接，或导入一份 PDF 开始。</p><button class="button primary" @click="showUpload=true">导入资料</button></main>
+    <main v-else-if="view!=='project'" class="empty-state"><h1>暂时没有打开课程</h1><p>检查服务连接，或导入一份 PDF 开始。</p><button class="button primary" @click="showUpload=true">导入资料</button></main>
 
+    <ProjectReader v-if="projectOpened" v-show="view==='project'" ref="projectReader" @settings="showSettings=true"/>
     <SceneDialog v-if="activeScene" :block="activeScene" @close="activeScene=null"/>
-    <div v-if="showUpload" class="modal-backdrop" @click.self="showUpload=false"><section class="modal upload-modal" role="dialog" aria-modal="true" aria-label="导入学习资料"><button class="modal-close icon-btn" @click="showUpload=false" aria-label="关闭"><X :size="20"/></button><span class="eyebrow">START WITH SOMETHING CURIOUS</span><h2>把想学的，放进来。</h2><p>先整理目录，再准备你想学的那一节。</p><div class="drop-zone" :class="{dragging}" @dragover.prevent="dragging=true" @dragleave.prevent="dragging=false" @drop.prevent="onDrop" @click="fileInput?.click()" role="button" tabindex="0" @keydown.enter="fileInput?.click()"><span><Upload :size="28" :stroke-width="1.4"/></span><strong>拖放 PDF 到这里</strong><p>或点击选择文件</p><small>支持文本型 PDF · 最大 50 MB / 600 页</small></div><input ref="fileInput" class="visually-hidden" type="file" accept="application/pdf,.pdf" @change="handleFile(($event.target as HTMLInputElement).files?.[0])"/><div class="upload-note"><BookOpen :size="17"/><p>扫描页、图表或公式可能无法完整提取。导入后会显示缺漏情况，并保留查看原文的入口。</p></div></section></div>
+    <div v-if="showUpload" class="modal-backdrop" @click.self="showUpload=false"><section class="modal upload-modal" role="dialog" aria-modal="true" aria-label="导入学习资料"><button class="modal-close icon-btn" @click="showUpload=false" aria-label="关闭"><X :size="20"/></button><span class="eyebrow">START WITH SOMETHING CURIOUS</span><h2>把想学的，放进来。</h2><p>先整理目录，再准备你想学的那一节。</p><div class="drop-zone" :class="{dragging}" @dragover.prevent="dragging=true" @dragleave.prevent="dragging=false" @drop.prevent="onDrop" @click="fileInput?.click()" role="button" tabindex="0" @keydown.enter="fileInput?.click()"><span><Upload :size="28" :stroke-width="1.4"/></span><strong>拖放 PDF 到这里</strong><p>或点击选择文件</p><small>支持文本型 PDF · 最大 50 MB / 600 页</small></div><input ref="fileInput" class="visually-hidden" type="file" accept="application/pdf,.pdf" @change="handleFile(($event.target as HTMLInputElement).files?.[0])"/><button class="button subtle project-import" @click="openProject"><FolderCode :size="17"/>阅读本机项目文件夹 <ArrowUpRight :size="15"/></button><div class="upload-note"><BookOpen :size="17"/><p>扫描页、图表或公式可能无法完整提取。导入后会显示缺漏情况，并保留查看原文的入口。</p></div></section></div>
 
     <div v-if="source" class="modal-backdrop source-backdrop" @click.self="source=null"><section class="source-drawer" role="dialog" aria-modal="true" aria-label="原文出处"><div class="drawer-heading"><span><BookOpen :size="19"/>原文出处</span><button class="icon-btn" @click="source=null" aria-label="关闭出处"><X :size="19"/></button></div><span class="pill">{{course?.demo?'自编体验材料':`文件第 ${source.page+1} 页`}}</span><h2>{{source.title}}</h2><p class="source-document">{{course?.document.title}}</p><blockquote>{{source.text}}</blockquote><a v-if="!course?.demo" class="button primary" :href="`/api/documents/${course?.document_id}/file#page=${source.page+1}`" target="_blank" rel="noopener">打开 PDF 原页 <ArrowUpRight :size="16"/></a><p v-else class="source-note">这段内容为项目内置示例，不是你上传的教材摘录。</p></section></div>
 
-    <ModelSettings v-if="showSettings" @close="showSettings=false" @saved="api<typeof health>('/health').then(value=>health=value)"/>
+    <ModelSettings v-if="showSettings" @close="showSettings=false" @saved="refreshModels"/>
 
   </div>
 </template>

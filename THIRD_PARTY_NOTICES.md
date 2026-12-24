@@ -11,6 +11,8 @@
 | [rank-bm25](https://github.com/dorianbrown/rank_bm25) | 关键词检索 | Apache-2.0 |
 | [jieba](https://github.com/fxsjy/jieba) | 中文分词 | MIT |
 | [Vue](https://github.com/vuejs/core) / [Vite](https://github.com/vitejs/vite) | 页面与构建工具 | MIT |
+| [CodeMirror](https://github.com/codemirror/dev) / [Lezer](https://github.com/lezer-parser/highlight) | 项目只读源码、行号、搜索与语法高亮 | MIT |
+| [ignore](https://github.com/kaelzhang/node-ignore) | 应用项目中的 .gitignore 规则 | MIT |
 | [Lucide](https://github.com/lucide-icons/lucide) | 图标 | ISC；部分图标见依赖附带许可 |
 | [Marked](https://github.com/markedjs/marked) | Markdown 显示 | MIT |
 | [DOMPurify](https://github.com/cure53/DOMPurify) | 富文本清理 | Apache-2.0 或 MPL-2.0 |

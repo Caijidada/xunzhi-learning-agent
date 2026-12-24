@@ -26,10 +26,10 @@
 .depth-switch input:checked + span { background: #375e4c; color: white; }
 .depth-switch input:focus-visible + span { outline: 2px solid #304d3d; outline-offset: 2px; }
 :root { --slide: 280ms cubic-bezier(.18,.8,.23,1); }
-.main-nav { display: grid; grid-template-columns: repeat(3, 1fr); position: relative; column-gap: var(--nav-gap, 24px); }
+.main-nav { display: grid; grid-template-columns: repeat(4, 1fr); position: relative; column-gap: var(--nav-gap, 24px); }
 .main-nav button { justify-content: center; white-space: nowrap; }
 .main-nav button.active:after { display: none; }
-.main-nav::after { content: ''; position: absolute; pointer-events: none; bottom: 0; left: 0; height: 3px; border-radius: 3px; background: var(--green); width: calc((100% - 2 * var(--nav-gap, 24px)) / 3); transform: translateX(calc(var(--tab) * (100% + var(--nav-gap, 24px)))); transition: transform var(--slide); }
+.main-nav::after { content: ''; position: absolute; pointer-events: none; bottom: 0; left: 0; height: 3px; border-radius: 3px; background: var(--green); width: calc((100% - 3 * var(--nav-gap, 24px)) / 4); transform: translateX(calc(var(--tab) * (100% + var(--nav-gap, 24px)))); transition: transform var(--slide); }
 .depth-switch { display: inline-grid; grid-template-columns: repeat(2,1fr); position: relative; isolation: isolate; }
 .depth-switch::before { content: ''; position: absolute; inset: 3px auto 3px 3px; width: calc(50% - 3px); background: #375e4c; border-radius: inherit; transition: transform var(--slide); }
 .depth-switch.quick::before { transform: translateX(100%); }
@@ -51,3 +51,7 @@
   .book-progress { order:3; flex-basis:100%; max-width:none; min-width:0; margin-inline:0; font-size:11px; }
 }
 @media(prefers-reduced-motion:reduce){ .book-track i {transition:none} }
+
+.project-import { width:100%; margin-top:14px }
+@media(max-width:900px) { .main-nav { --nav-gap:12px; margin-left:0 } .top-actions { gap:6px } }
+@media(max-width:445px) { .main-nav { --nav-gap:8px } .topbar {padding-inline:10px} .topbar .avatar {display:none} .topbar .brand {gap:6px} }

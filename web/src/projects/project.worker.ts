@@ -1,0 +1,40 @@
+import { scanFolder } from './scan'
+import { createIndex, type Anchor, type ProjectFile } from './retrieval'
+import { projectGuide } from './guide'
+
+export type Work =
+  | { kind: 'scan'; files: File[]; paths: string[] }
+  | { kind: 'search'; query: string; focus?: Anchor; currentPath?: string; seq: number }
+
+let index: ReturnType<typeof createIndex>
+self.onmessage = async ({ data }: MessageEvent<Work>) => {
+  try {
+    if (data.kind === 'scan') {
+      // A File's relative path isn't preserved by every structured-clone implementation.
+      data.files.forEach((file, index) => {
+        if (file.webkitRelativePath !== data.paths[index])
+          Object.defineProperty(file, 'webkitRelativePath', {value:data.paths[index]})
+      })
+      const project = await scanFolder(data.files, (done, total) =>
+        self.postMessage({ kind: 'progress', done, total }))
+      if (!project.files.length) {
+        self.postMessage({kind:'empty', skipped:project.skipped})
+        return
+      }
+      index = createIndex(project.files)
+      const guide = projectGuide(project.files)
+      // The UI receives a single snapshot. Token sets and all searching stay off the main thread.
+      self.postMessage({kind:'ready', project, guide, overview:index.overview()})
+    } else {
+      const sources = index.search(data.query, data.focus, data.currentPath)
+      self.postMessage({kind:'hits', sources, seq:data.seq})
+    }
+  } catch (e) {
+    self.postMessage({kind:'error', message:e instanceof RangeError ? e.message : '分析失败，请尝试选择更小的源码目录。',
+      seq: data.kind === 'search' ? data.seq : undefined})
+  }
+}
+
+export type ProjectSnapshot = {
+  name: string; files: ProjectFile[]; skipped: Record<string,number>
+}

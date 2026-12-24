@@ -12,6 +12,14 @@ class FixtureGateway:
     async def generate(self,instruction,context,schema):
         await asyncio.sleep(.3)
         ids=[s['id'] for s in context.get('sources',[])][:1]
+        if schema.__name__ == 'ProjectAnswer':
+            # Use the actual submitted source IDs so the browser exercises citation navigation.
+            cited = [context.get('focus_id') or ids[0]]
+            if len(context['sources']) > 1:
+                cited.append(context['sources'][-1]['id'])
+            return {'blocks': [{'title': '项目导读' if context['mode']=='overview' else '选区讲解',
+                                'body': '这是隔离测试的合成回答，用于核对文件和行号。',
+                                'source_ids': list(dict.fromkeys(cited))}]}, {}
         if schema.__name__=='KnowledgePlan':return {'objectives':[{'concept':'工具调用','goal':'区分意图与执行','source_ids':ids,'essential':True}]},{}
         if schema.__name__=='Audit':return {'passed':True,'issues':[],'covered_concepts':['工具调用']},{}
         if schema.__name__=='SourceRequest':return {'action':'finish'},{}

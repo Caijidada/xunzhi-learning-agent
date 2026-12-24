@@ -4,7 +4,9 @@ from typing import Literal
 import hashlib
 import json
 import time
-from fastapi import FastAPI, UploadFile, File, Query
+from fastapi import FastAPI, UploadFile, File, Query, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, FileResponse, PlainTextResponse
 from .data_management import export_course, backup, delete_course, restore
 from fastapi.staticfiles import StaticFiles
@@ -12,6 +14,7 @@ from .config import Settings, ROOT
 from .model_routing import role_settings
 from .model_settings import ModelSettings, ModelConfig, ROLES
 from .provider import ModelGateway
+from .project_assist import ProjectRequest, ProjectAnswer, assist
 from .usage import Budget, run_identity
 from .learning_evidence import concept_evidence
 from .diagnostics import diagnostic_report
@@ -62,6 +65,19 @@ def create_app(settings=None, gateway=None):
         return JSONResponse(status_code=exc.status, content={"error": {"code": exc.code, "message": exc.message}})
 
     registry = ModelSettings(settings)
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, exc: RequestValidationError):
+        # FastAPI's default error detail includes rejected inputs, potentially whole files.
+        if request.url.path == "/api/projects/assist":
+            return JSONResponse(status_code=422, content={"error": {
+                "code": "PROJECT_INPUT_INVALID", "message": "请检查项目片段的路径、行号、长度和选区。"
+            }})
+        return await request_validation_exception_handler(request, exc)
+
+    @app.post("/api/projects/assist", response_model=ProjectAnswer)
+    async def project_assist(req: ProjectRequest):
+        return await assist(req, registry, service.ledger, gateway)
 
     @app.get('/api/model-settings')
     def model_settings():

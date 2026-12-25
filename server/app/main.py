@@ -15,6 +15,7 @@ from .model_routing import role_settings
 from .model_settings import ModelSettings, ModelConfig, ROLES
 from .provider import ModelGateway
 from .project_assist import ProjectRequest, ProjectAnswer, assist
+from .project_interview import InterviewRequest, InterviewQuestion, InterviewReview, interview
 from .usage import Budget, run_identity
 from .learning_evidence import concept_evidence
 from .diagnostics import diagnostic_report
@@ -69,7 +70,7 @@ def create_app(settings=None, gateway=None):
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError):
         # FastAPI's default error detail includes rejected inputs, potentially whole files.
-        if request.url.path == "/api/projects/assist":
+        if request.url.path.startswith("/api/projects/"):
             return JSONResponse(status_code=422, content={"error": {
                 "code": "PROJECT_INPUT_INVALID", "message": "请检查项目片段的路径、行号、长度和选区。"
             }})
@@ -78,6 +79,10 @@ def create_app(settings=None, gateway=None):
     @app.post("/api/projects/assist", response_model=ProjectAnswer)
     async def project_assist(req: ProjectRequest):
         return await assist(req, registry, service.ledger, gateway)
+
+    @app.post("/api/projects/interview", response_model=InterviewQuestion | InterviewReview)
+    async def project_interview(req: InterviewRequest):
+        return await interview(req, registry, service.ledger, gateway)
 
     @app.get('/api/model-settings')
     def model_settings():
@@ -101,7 +106,7 @@ def create_app(settings=None, gateway=None):
 
     @app.get("/api/health")
     def health():
-        return {"ok": True, "api_revision": "learning-workflows-v3", "model_configured": any(registry.resolve(r).configured for r in ROLES), "model": registry.resolve("lesson").model,
+        return {"ok": True, "api_revision": "learning-workflows-v4", "model_configured": any(registry.resolve(r).configured for r in ROLES), "model": registry.resolve("lesson").model,
                 "provider": "Claude" if registry.resolve("tutor").protocol=="anthropic" else "DeepSeek" if "deepseek" in registry.resolve("tutor").base_url else "兼容接口"}
 
     @app.put('/api/courses/{course_id}/preferences')

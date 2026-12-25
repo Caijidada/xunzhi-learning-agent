@@ -494,4 +494,4 @@ def test_remote_origin_cannot_change_local_settings(tmp_path):
 
 def test_health_reports_current_workflow_revision(tmp_path):
     with TestClient(create_app(Settings(tmp_path))) as c:
-        assert c.get('/api/health').json()['api_revision']=='learning-workflows-v3'
+        assert c.get('/api/health').json()['api_revision']=='learning-workflows-v4'

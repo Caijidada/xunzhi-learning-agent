@@ -37,4 +37,12 @@ class FixtureGateway:
 
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as folder:
-        uvicorn.run(create_app(Settings(Path(folder),api_key='synthetic-test-only'),FixtureGateway()),host='127.0.0.1',port=8012)
+        fixture = create_app(Settings(Path(folder),api_key='synthetic-test-only'),FixtureGateway())
+
+        @fixture.middleware("http")
+        async def identify_fixture(request, call_next):
+            response = await call_next(request)
+            response.headers["X-Xunzhi-Fixture"] = "synthetic"
+            return response
+
+        uvicorn.run(fixture,host='127.0.0.1',port=8012)

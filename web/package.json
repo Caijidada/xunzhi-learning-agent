@@ -7,7 +7,8 @@
     "dev": "vite --host 127.0.0.1",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "test:workspace": "node tests/project-workspace.e2e.mjs"
   },
   "dependencies": {
     "@codemirror/lang-html": "^6.4.12",
@@ -34,6 +35,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^6.0.0",
+    "playwright": "1.60.0",
     "typescript": "^5.9.0",
     "vite": "^7.0.0",
     "vue-tsc": "^3.0.0"

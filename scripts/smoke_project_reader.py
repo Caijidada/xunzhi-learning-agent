@@ -1,5 +1,6 @@
 """Opt-in provider check. Only the fixed synthetic example below is sent to the configured models."""
 import asyncio
+import argparse
 import sys
 import tempfile
 from pathlib import Path
@@ -9,6 +10,7 @@ from server.app.config import Settings
 from server.app.domain import AppError
 from server.app.model_settings import ModelSettings
 from server.app.project_assist import ProjectRequest, assist
+from server.app.project_interview import InterviewRequest, interview
 from server.app.store import Store
 from server.app.usage import UsageLedger
 
@@ -36,10 +38,22 @@ def borrow(book_id: int):
 ]
 
 
-async def main():
+async def main(check_interview=False):
     registry = ModelSettings(Settings.load())
     with tempfile.TemporaryDirectory() as folder:
         ledger = UsageLedger(Store(Path(folder)))
+        if check_interview:
+            common = dict(sources=SOURCES, focus_id="s1", difficulty="advanced")
+            task = await interview(InterviewRequest(mode="question", **common), registry, ledger)
+            print("question", task.source_ids, task.question)
+            result = await interview(InterviewRequest(
+                mode="review", **common, question=task.question,
+                answer="编号 999 不存在时读取到 0，提前返回暂无库存。库存为 1 时借阅成功，余量变为 0。"
+            ), registry, ledger)
+            print("review", result.source_ids, result.score, result.feedback)
+            print("follow-up", result.follow_up)
+            print(len(ledger.report()["requests"]), "HTTP requests")
+            return
         for mode in ("overview", "ask"):
             question = "如果借的是编号 999 的书，为什么不会扣减库存？" if mode == "ask" else ""
             request = ProjectRequest(mode=mode, question=question, sources=SOURCES,
@@ -52,7 +66,9 @@ async def main():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--interview", action="store_true", help="Check question and review instead of guidance and Q&A")
     try:
-        asyncio.run(main())
+        asyncio.run(main(parser.parse_args().interview))
     except AppError as exc:
         raise SystemExit(exc.message) from None

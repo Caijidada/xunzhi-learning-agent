@@ -2,6 +2,7 @@ import { scanFolder } from './scan'
 import { createIndex, type Anchor, type ProjectFile } from './retrieval'
 import { projectGuide } from './guide'
 import { importLinks } from './imports'
+import { buildFlows } from './flow'
 
 export type Work =
   | { kind: 'scan'; files: File[]; paths: string[] }
@@ -25,7 +26,14 @@ self.onmessage = async ({ data }: MessageEvent<Work>) => {
       index = createIndex(project.files)
       const guide = projectGuide(project.files)
       // The UI receives a single snapshot. Token sets and all searching stay off the main thread.
-      self.postMessage({kind:'ready', project, guide, links:importLinks(project.files), overview:index.overview()})
+      const links = importLinks(project.files)
+      self.postMessage({kind:'ready', project, guide, links, overview:index.overview()})
+      try {
+        self.postMessage({kind:'flows', flows:buildFlows(project.files,links)})
+      } catch {
+        // An unsupported project must not prevent reading the source or asking questions.
+        self.postMessage({kind:'flows', flows:{edges:[], starts:[], truncated:true}})
+      }
     } else {
       const sources = index.search(data.query, data.focus, data.currentPath)
       self.postMessage({kind:'hits', sources, seq:data.seq})

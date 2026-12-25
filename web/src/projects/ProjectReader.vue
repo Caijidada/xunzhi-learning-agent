@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { ArrowLeft, ArrowUpRight, BookOpen, ChevronRight, CodeXml, Files, FileCode2,
+import { ArrowLeft, ArrowUpRight, BookOpen, ChevronRight, CodeXml, Files, FileCode2, Route,
   Folder, FolderOpen, ListTree, LoaderCircle, MessageCircle, Search, Send, ShieldCheck, Sparkles, X } from '@lucide/vue'
 import { basename, fileTree } from './guide'
 import type { Anchor } from './retrieval'
@@ -10,9 +10,10 @@ import ProjectTree from './ProjectTree.vue'
 import ProjectExplanation from './ProjectExplanation.vue'
 import SourcePreview from './SourcePreview.vue'
 import SourcePane from './SourcePane.vue'
+import ProjectFlow from './ProjectFlow.vue'
 
 const emit = defineEmits<{settings:[]}>()
-const {path,snapshot,guide,links,models,overview,summary,selected,question,turns,hits,progress,error,pending,
+const {path,snapshot,guide,links,flows,models,overview,summary,selected,question,turns,hits,progress,error,pending,
   canAsk,localOnly,history,searching,selectionError,autoGuide,scan,close,send,abort,generate,loadModels} = useProject()
 const input = ref<HTMLInputElement>()
 const pane = ref<InstanceType<typeof SourcePane>>()
@@ -22,6 +23,28 @@ const treePanel = ref<HTMLElement>()
 const preview = ref<HTMLDetailsElement>()
 const guideScroll = ref<HTMLElement>()
 const mobile = ref<'files'|'read'|'ask'>('read')
+const flowView = ref<InstanceType<typeof ProjectFlow>>()
+const tools = [
+  {id:'source',name:'阅读',icon:BookOpen},
+  {id:'flow',name:'业务流程',icon:Route},
+] as const
+type Tool = typeof tools[number]['id']
+const activeTool = ref<Tool>('source')
+const flowOpened = ref(false)
+function chooseTool(tool:Tool) {
+  mobile.value = 'read'
+  activeTool.value = tool
+  if(tool==='flow') flowOpened.value=true
+}
+async function traceAt(anchor:Anchor) {
+  chooseTool('flow')
+  await nextTick()
+  flowView.value?.from(anchor)
+}
+async function askAbout(anchor:Anchor, prompt:string) {
+  await openFile(anchor.path,anchor)
+  askFromHere(prompt)
+}
 const filter = ref('')
 const expanded = ref(false)
 const showTree = ref(true)
@@ -31,7 +54,7 @@ const file = computed(()=>snapshot.value?.files.find(f=>f.path===path.value))
 const related = computed(()=>links.value?.get(path.value) ?? [])
 const showLinks = ref(false)
 const skipped = computed(()=>Object.values(snapshot.value?.skipped ?? {}).reduce((a,b)=>a+b,0))
-const back = ref<{path:string;line:number;focus:Anchor|null}[]>([])
+const back = ref<{path:string;line:number;focus:Anchor|null;tool:Tool}[]>([])
 const positions = new Map<string,number>()
 const totalLines = computed(()=>file.value?.text.split('\n').length)
 const labels = computed(()=>selected.value ? ['这几行做了什么？','这个方法在哪里被调用？']
@@ -43,6 +66,8 @@ function choose(e:Event) {
   if (files.length) scan(files)
 }
 function resetView() {
+  activeTool.value = 'source'
+  flowOpened.value = false
   mobile.value = 'read'
   filter.value = ''
   expanded.value = false
@@ -54,16 +79,16 @@ watch(snapshot,resetView)
 onMounted(loadModels)
 defineExpose({loadModels})
 function current() {
-  return {path:path.value,line:pane.value?.position() || guideScroll.value?.scrollTop || 0,
+  return {path:path.value,tool:activeTool.value,line:pane.value?.position() || guideScroll.value?.scrollTop || 0,
     focus:selected.value ? {...selected.value} : null}
 }
 async function openFile(next:string, anchor?:Anchor, previous?:number) {
   showLinks.value = false
   const prior = current()
   positions.set(prior.path,prior.line)
-  if (previous === undefined && (next !== path.value || anchor))
+  if (previous === undefined && (next !== path.value || anchor || activeTool.value!=='source'))
     back.value = [...back.value.slice(-29),prior]
-  mobile.value = 'read'
+  chooseTool('source')
   path.value = next
   selected.value = null
   await nextTick()
@@ -77,9 +102,11 @@ async function openFile(next:string, anchor?:Anchor, previous?:number) {
   }
   treePanel.value?.querySelector('[aria-current]')?.scrollIntoView({block:'nearest'})
 }
-function goBack() {
+async function goBack() {
   const last = back.value.pop()
-  if (last) openFile(last.path, last.focus || undefined, last.line)
+  if (!last) return
+  await openFile(last.path, last.focus || undefined, last.line)
+  chooseTool(last.tool)
 }
 function jump(location:Anchor) { openFile(location.path,location) }
 function askFromHere(prompt='') {
@@ -157,7 +184,7 @@ function keydown(e:KeyboardEvent) {
       </nav>
       <div class="reader" :class="[mobile,{'hide-tree':!showTree,'hide-chat':!showChat}]">
         <aside ref="treePanel" class="explorer">
-          <button class="overview-link" :class="{active:!path}" @click="openFile('')"><BookOpen :size="16"/>项目导读</button>
+          <button class="overview-link" :class="{active:!path && activeTool==='source'}" @click="openFile('')"><BookOpen :size="16"/>项目导读</button>
           <label class="filter"><Search :size="15"/><input type="search" v-model="filter" placeholder="查找文件或目录" aria-label="查找文件或目录"/></label>
           <div class="tree-scroll">
             <ProjectTree :nodes="tree.children" :active="path" :filtering="!!filter.trim()" @open="openFile($event)"/>
@@ -168,6 +195,14 @@ function keydown(e:KeyboardEvent) {
           </details>
         </aside>
         <section class="reading">
+          <nav class="project-tools" aria-label="项目学习工具" :style="{'--count':tools.length,'--at':tools.findIndex(t=>t.id===activeTool)}">
+            <button v-for="tool in tools" :key="tool.id" :aria-pressed="activeTool===tool.id"
+              @click="chooseTool(tool.id)"><component :is="tool.icon" :size="15"/>{{tool.name}}</button>
+          </nav>
+          <div v-if="!flows && activeTool==='flow'" class="building" role="status"><LoaderCircle class="spin" :size="18"/>正在本机解析源码关系…</div>
+          <ProjectFlow v-if="flows && flowOpened" v-show="activeTool==='flow'" :index="flows" ref="flowView"
+            :files="snapshot.files" :path="path" :selected="selected" @jump="jump" @ask="askAbout"/>
+          <div class="source-body" v-show="activeTool==='source'">
           <template v-if="file">
             <div class="source-head">
               <button class="text-btn" @click="openFile('')">导读</button><ChevronRight :size="14"/>
@@ -188,6 +223,7 @@ function keydown(e:KeyboardEvent) {
             <footer class="source-foot">
               <span v-if="selected">第 {{selected.start}}–{{selected.end}} 行</span>
               <span v-else>{{totalLines}} 行 · 只读</span>
+              <button v-if="selected && flows" class="text-btn" @click="traceAt(selected)"><Route :size="14"/>追踪选区</button>
               <button v-if="selected" class="text-btn" @click="askFromHere(question||'请解释选中代码的作用和它的上下文。')">询问选中行 <ArrowUpRight :size="14"/></button>
               <span v-else>点行号选行，按住 Shift 连选</span>
             </footer>
@@ -223,6 +259,7 @@ function keydown(e:KeyboardEvent) {
               </button>
               <button v-if="guide.dirs.length>8" class="text-btn" @click="expanded=!expanded">{{expanded?'收起':'查看全部 '+guide.dirs.length+' 个目录'}}</button>
             </section>
+          </div>
           </div>
         </section>
         <aside class="assistant">

@@ -4,6 +4,7 @@ import type { Anchor, Snippet } from './retrieval'
 import type { projectGuide } from './guide'
 import type { importLinks } from './imports'
 import type { ProjectSnapshot, Work } from './project.worker'
+import type { FlowIndex } from './flowTrace'
 
 export type Answer = { blocks:{title:string;body:string;source_ids:string[]}[] }
 type Message = { question:string; sources:Snippet[]; response?:Answer; focus?:Anchor }
@@ -15,6 +16,7 @@ export function useProject() {
   const snapshot = shallowRef<ProjectSnapshot>()
   const guide = shallowRef<ReturnType<typeof projectGuide>>()
   const links = shallowRef<ReturnType<typeof importLinks>>()
+  const flows = shallowRef<FlowIndex>()
   const selected = ref<Selection>(null)
   const path = ref('')
   const question = ref('')
@@ -56,7 +58,7 @@ export function useProject() {
     worker = undefined
     clearTimeout(debounce)
     seq++
-    snapshot.value = guide.value = summary.value = links.value = undefined
+    snapshot.value = guide.value = summary.value = links.value = flows.value = undefined
     turns.value = []
     overview.value = hits.value = []
     error.value = selectionError.value = question.value = path.value = ''
@@ -77,6 +79,7 @@ export function useProject() {
       queued = undefined
     }
     worker.onmessage = ({data}) => {
+      if (data.kind === 'flows') flows.value = data.flows
       if (data.kind === 'progress') progress.value = Math.floor(data.done * 100 / data.total)
       if (data.kind === 'empty') {
         const reasons = Object.entries(data.skipped).map(([key,value]) => key + ' ' + value)
@@ -178,6 +181,6 @@ export function useProject() {
     error.value = ''
   }
   onBeforeUnmount(close)
-  return {path, snapshot, selected, guide, links, overview, summary, models, canAsk, localOnly, history, turns, hits,
+  return {path, snapshot, selected, guide, links, flows, overview, summary, models, canAsk, localOnly, history, turns, hits,
     progress, searching, selectionError, error, pending, question, autoGuide, scan, close, send, generate, abort, loadModels}
 }

@@ -136,6 +136,8 @@ progress{width:100%;accent-color:var(--green)}
 .project-tools button{display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 0;font-size:13px;white-space:nowrap;color:#637b6a}
 .project-tools button[aria-pressed=true]{font-weight:600;color:#285f4c}
 .project-tools button:hover{color:#214f3f}
+.tool-icon{position:relative;display:flex}
+.tool-icon i{position:absolute;right:-3px;top:-2px;width:7px;height:7px;border-radius:50%;background:#4d9766;box-shadow:0 0 0 1px var(--tray)}
 .source-body{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
 .reading>:not(.project-tools){min-height:0;min-width:0}
 .building{display:flex;align-items:center;justify-content:center;padding:52px 0;gap:9px;color:#65806b}

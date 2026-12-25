@@ -8,7 +8,7 @@ import { tags } from '@lezer/highlight'
 import type { Anchor, ProjectFile } from './retrieval'
 
 const props = defineProps<{ file: ProjectFile }>()
-const emit = defineEmits<{ select: [value: Anchor | null] }>()
+const emit = defineEmits<{ select: [value: Anchor | null]; position:[line:number] }>()
 const host = ref<HTMLElement>()
 let editor: EditorView | undefined
 let pivot = 1
@@ -105,6 +105,11 @@ onMounted(() => {
       }),
       syntax.of([]), syntaxHighlighting(colors), picked, highlight,
       search({ top: true }), keymap.of(searchKeymap),
+      EditorView.domEventHandlers({
+        scroll(_event, view) {
+          if (view.scrollDOM.clientHeight) emit('position', position())
+        },
+      }),
       lineNumbers({ domEventHandlers: {
         mousedown(view, block, event) {
           if (!(event instanceof MouseEvent) || event.button !== 0) return false

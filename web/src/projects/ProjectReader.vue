@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from 'vue'
-import { ArrowLeft, ArrowUpRight, BookOpen, ChevronRight, CodeXml, Files, FileCode2, Route, Network,
+import { ArrowLeft, ArrowUpRight, BookOpen, ChevronRight, CodeXml, Files, FileCode2, Route, Network, Bookmark,
   Folder, FolderOpen, ListTree, LoaderCircle, MessageCircle, Search, Send, ShieldCheck, Sparkles, X } from '@lucide/vue'
 import { basename, fileTree } from './guide'
 import type { Anchor } from './retrieval'
@@ -11,6 +11,7 @@ import ProjectExplanation from './ProjectExplanation.vue'
 import SourcePreview from './SourcePreview.vue'
 import SourcePane from './SourcePane.vue'
 import ProjectFlow from './ProjectFlow.vue'
+import ProjectMemory from './ProjectMemory.vue'
 
 const emit = defineEmits<{settings:[]}>()
 const {path,snapshot,guide,links,flows,models,overview,summary,selected,question,turns,hits,progress,error,pending,
@@ -23,11 +24,15 @@ const treePanel = ref<HTMLElement>()
 const preview = ref<HTMLDetailsElement>()
 const guideScroll = ref<HTMLElement>()
 const mobile = ref<'files'|'read'|'ask'>('read')
+const memoryView = ref<InstanceType<typeof ProjectMemory>>()
+const memoryState = ref({enabled:false,count:0})
+const currentLine = ref(1)
 const flowView = ref<InstanceType<typeof ProjectFlow>>()
 const tools = [
   {id:'source',name:'阅读',icon:BookOpen},
   {id:'flow',name:'业务流程',icon:Route},
   {id:'map',name:'架构图',icon:Network},
+  {id:'memory',name:'学习记忆',icon:Bookmark},
 ] as const
 type Tool = typeof tools[number]['id']
 const activeTool = ref<Tool>('source')
@@ -78,13 +83,15 @@ function resetView() {
   expanded.value = false
   back.value = []
   positions.clear()
+  currentLine.value = 1
+  memoryState.value = {enabled:false,count:0}
   showChat.value = showTree.value = true
 }
 watch(snapshot,resetView)
 onMounted(loadModels)
 defineExpose({loadModels})
 function current() {
-  return {path:path.value,tool:activeTool.value,line:pane.value?.position() || guideScroll.value?.scrollTop || 0,
+  return {path:path.value,tool:activeTool.value,line:path.value ? currentLine.value : guideScroll.value?.scrollTop || 0,
     focus:selected.value ? {...selected.value} : null}
 }
 async function openFile(next:string, anchor?:Anchor, previous?:number) {
@@ -94,6 +101,7 @@ async function openFile(next:string, anchor?:Anchor, previous?:number) {
   if (previous === undefined && (next !== path.value || anchor || activeTool.value!=='source'))
     back.value = [...back.value.slice(-29),prior]
   chooseTool('source')
+  currentLine.value = previous || positions.get(next) || 1
   path.value = next
   selected.value = null
   await nextTick()
@@ -155,9 +163,9 @@ function keydown(e:KeyboardEvent) {
           <input type="checkbox" v-model="autoGuide"/>选好后自动将代表性片段发给 {{models.planner.model}} 生成导读
         </label>
         <button v-else class="text-btn configure" @click="emit('settings')">连接规划模型，可生成 AI 导读 <ChevronRight :size="14"/></button>
-        <div class="privacy"><ShieldCheck :size="17"/><div>默认在浏览器内只读分析，不执行代码。刷新后需重选目录。
+        <div class="privacy"><ShieldCheck :size="17"/><div>默认仅在浏览器中读取，不执行代码。刷新后需重选目录，可自行开启本机学习记忆。
           <details><summary>查看筛选规则与隐私说明</summary>
-            读取常见 UTF-8 源码和项目说明，最多 1,500 个文件、共 16 MiB，单文件不超过 256 KiB。跳过依赖、隐藏文件、常见凭据和浏览器提供的 .gitignore 所排除的文件。过滤可能有遗漏，请先核对敏感内容。启用 AI 后，相关代码片段和相对路径会经本机服务发给对应模型，答疑还会带上问题及最近四轮 AI 对话。
+            读取常见 UTF-8 源码和项目说明，最多 1,500 个文件、共 16 MiB，单文件不超过 256 KiB。跳过依赖、隐藏文件、常见凭据和浏览器提供的 .gitignore 所排除的文件。过滤可能有遗漏，请先核对敏感内容。启用 AI 后，相关代码片段和相对路径会经本机服务发给对应模型，答疑还会带上问题及最近四轮 AI 对话。主动开启学习记忆后，当前浏览器会保存阅读位置、笔记和问答等记录。
           </details></div>
         </div>
       </div>
@@ -179,7 +187,7 @@ function keydown(e:KeyboardEvent) {
           <button class="text-btn wide" @click="showTree=!showTree"><ListTree :size="15"/>{{showTree?'收起目录':'打开目录'}}</button>
           <button class="text-btn wide" @click="showChat=!showChat"><MessageCircle :size="15"/>{{showChat?'收起问答':'打开问答'}}</button>
           <button class="text-btn" @click="input?.click()">更换目录</button>
-          <button class="icon-btn" title="关闭项目并清空本次问答" aria-label="关闭项目" @click="close"><X :size="17"/></button>
+          <button class="icon-btn" :title="memoryState.enabled?'关闭项目，保留已保存的学习记忆':'关闭项目，丢弃本次未保存的记录'" aria-label="关闭项目" @click="close"><X :size="17"/></button>
         </div>
       </div>
       <nav class="mobile-switch" aria-label="项目面板">
@@ -202,9 +210,13 @@ function keydown(e:KeyboardEvent) {
         <section class="reading">
           <nav class="project-tools" aria-label="项目学习工具" :style="{'--count':tools.length,'--at':tools.findIndex(t=>t.id===activeTool)}">
             <button v-for="tool in tools" :key="tool.id" :aria-pressed="activeTool===tool.id"
-              @click="chooseTool(tool.id)"><component :is="tool.icon" :size="15"/>{{tool.name}}</button>
+              @click="chooseTool(tool.id)" :title="tool.id==='memory' && memoryState.enabled?'本机已开启记忆 · '+memoryState.count+' 条记录':tool.name">
+              <span class="tool-icon"><component :is="tool.icon" :size="15"/><i v-if="tool.id==='memory' && memoryState.enabled"/></span>{{tool.name}}
+            </button>
           </nav>
           <div v-if="!flows && (activeTool==='flow' || activeTool==='map')" class="building" role="status"><LoaderCircle class="spin" :size="18"/>正在本机解析源码关系…</div>
+          <ProjectMemory ref="memoryView" :active="activeTool==='memory'" :project="snapshot"
+            :path="path" :selected="selected" :position="currentLine" :turns="turns" @jump="jump" @status="memoryState=$event"/>
           <ProjectArchitecture v-if="flows && mapOpened" v-show="activeTool==='map'" :index="flows"
             :files="snapshot.files" :path="path" @jump="jump" @trace="traceAt"/>
           <ProjectFlow v-if="flows && flowOpened" v-show="activeTool==='flow'" :index="flows" ref="flowView"
@@ -226,7 +238,7 @@ function keydown(e:KeyboardEvent) {
                 <ArrowUpRight :size="14"/>
               </button>
             </div>
-            <SourcePane ref="pane" :key="path" :file="file" @select="selected=$event"/>
+            <SourcePane ref="pane" :key="path" :file="file" @select="selected=$event" @position="currentLine=$event"/>
             <footer class="source-foot">
               <span v-if="selected">第 {{selected.start}}–{{selected.end}} 行</span>
               <span v-else>{{totalLines}} 行 · 只读</span>

@@ -13,6 +13,7 @@ import SourcePane from './SourcePane.vue'
 import ProjectFlow from './ProjectFlow.vue'
 import ProjectMemory from './ProjectMemory.vue'
 import ProjectInterview from './ProjectInterview.vue'
+import type { Card } from './interview'
 
 const emit = defineEmits<{settings:[]}>()
 const {path,snapshot,guide,links,flows,models,overview,summary,selected,flowTarget,question,turns,hits,progress,error,pending,
@@ -26,6 +27,7 @@ const preview = ref<HTMLDetailsElement>()
 const guideScroll = ref<HTMLElement>()
 const mobile = ref<'files'|'read'|'ask'>('read')
 const memoryView = ref<InstanceType<typeof ProjectMemory>>()
+const interviewView = ref<InstanceType<typeof ProjectInterview>>()
 const memoryState = ref({enabled:false,count:0})
 const currentLine = ref(1)
 const flowView = ref<InstanceType<typeof ProjectFlow>>()
@@ -46,6 +48,10 @@ function chooseTool(tool:Tool) {
   activeTool.value = tool
   if(tool==='flow') flowOpened.value=true
   if(tool==='map') mapOpened.value=true
+}
+function retryInterview(card:Card) {
+  chooseTool('interview')
+  interviewView.value?.replay(card)
 }
 async function traceAt(anchor:Anchor) {
   chooseTool('flow')
@@ -219,10 +225,10 @@ function keydown(e:KeyboardEvent) {
             </button>
           </nav>
           <div v-if="!flows && (activeTool==='flow' || activeTool==='map')" class="building" role="status"><LoaderCircle class="spin" :size="18"/>正在本机解析源码关系…</div>
-          <ProjectInterview :active="activeTool==='interview'" :overview="overview" :sources="hits"
+          <ProjectInterview ref="interviewView" :active="activeTool==='interview'" :overview="overview" :sources="hits"
             :selected="selected" :path="path" :file="file" :model="models?.tutor" :local-only="localOnly"
             :remember="memoryState.enabled" @jump="jump" @settings="emit('settings')" @practice="memoryView?.recordPractice($event)"/>
-          <ProjectMemory ref="memoryView" :active="activeTool==='memory'" :project="snapshot"
+          <ProjectMemory ref="memoryView" :active="activeTool==='memory'" :project="snapshot" @replay="retryInterview"
             :path="path" :selected="selected" :position="currentLine" :turns="turns" @jump="jump" @status="memoryState=$event"/>
           <ProjectArchitecture v-if="flows && mapOpened" v-show="activeTool==='map'" :index="flows"
             :files="snapshot.files" :path="path" @jump="jump" @trace="traceAt"/>

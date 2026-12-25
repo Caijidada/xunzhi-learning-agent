@@ -4,7 +4,7 @@ import { ArrowRight, BookOpen, Check, CornerDownRight, FileCode2, GraduationCap,
 import { api } from '../api'
 import SourcePreview from './SourcePreview.vue'
 import type { Anchor, ProjectFile, Snippet } from './retrieval'
-import { anchorOf, fileExcerpts, levels, localChecklist, localQuestion, practiceSources,
+import { anchorOf, fileExcerpts, levels, localChecklist, localQuestion, practiceSources, replayInfo,
   references, selfReview, summary, type Attempt, type Card, type Challenge, type Difficulty,
   type Practice, type Review, type Scope } from './interview'
 
@@ -32,6 +32,7 @@ const attempts = shallowRef<Attempt[]>([])
 const busy = ref(false)
 const error = ref('')
 const discard = ref(false)
+const replayRequest = shallowRef<Card>()
 const canUseModel = computed(() => !!props.model?.configured && !props.localOnly)
 const stats = computed(() => summary(attempts.value))
 const file = computed(() => props.file?.path === props.path ? fileExcerpts(props.file) : [])
@@ -66,6 +67,7 @@ watch(() => props.localOnly,local => { if (local) stop() })
 onBeforeUnmount(stop)
 function reset(next?:Card) {
   stop()
+  replayRequest.value = undefined
   error.value = answer.value = ''
   feedback.value = undefined
   checking.value = discard.value = false
@@ -74,6 +76,13 @@ function reset(next?:Card) {
   if (!next) resetScope()
   nextTick(() => { if (scroll.value) scroll.value.scrollTop = 0 })
 }
+function replay(next:Card) {
+  if (busy.value || (!feedback.value && answer.value.trim())) {
+    replayRequest.value = next
+    nextTick(() => { if (scroll.value) scroll.value.scrollTop = 0 })
+  } else reset(next)
+}
+defineExpose({replay})
 function startLocal() {
   const src = pool.value[0]
   if (!src || busy.value) return
@@ -89,7 +98,7 @@ function finish(result:Review) {
   checking.value = discard.value = false
   attempts.value = [...attempts.value, {card:current,answer:savedAnswer,review:result}]
   emit('practice',{ question:current.question, answer:savedAnswer, score:result.score,
-    anchor:anchorOf(current.sources[0]),
+    anchor:anchorOf(current.sources[0]), replay:replayInfo(current),
     feedback:(current.ai ? 'AI 点评 · ' : '')+result.feedback+'\n'+result.points.join('\n')+
       (result.follow_up ? '\n追问 · '+result.follow_up : '') })
   nextTick(() => { if (scroll.value) scroll.value.scrollTop = 0 })
@@ -146,6 +155,13 @@ function address(item:Anchor) {
         <span :style="{width:stats.passed/stats.rounds.length*100+'%'}"/>
       </div>
 
+      <div v-if="replayRequest" class="notice" role="alert">
+        <p>{{busy?'正在请求模型，切换会停止等待。':'切换题目会放弃当前草稿。'}}要重练记忆中的题目吗？</p>
+        <div class="row">
+          <button class="button small" @click="reset(replayRequest)">切换到原题</button>
+          <button class="text-btn" @click="replayRequest=undefined">保留当前题目</button>
+        </div>
+      </div>
       <template v-if="!card">
         <h1>拿项目里的代码，练一次面试</h1>
         <p>先自己说一遍，再对照源码找出漏掉的细节。选中几行代码，也能专门练这一段。</p>

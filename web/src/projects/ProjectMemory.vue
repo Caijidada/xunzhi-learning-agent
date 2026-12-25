@@ -3,14 +3,15 @@ import {computed, onBeforeUnmount, onMounted, ref, shallowRef, watch} from 'vue'
 import { ArrowUpRight, Bookmark, BookOpenCheck, Check, FileCode2, Search, ShieldCheck, Trash2 } from '@lucide/vue'
 import type { Anchor } from './retrieval'
 import type { ProjectSnapshot } from './project.worker'
-import {addBookmark, copyVersion, emptyPage, identifyProject, locate, mark, matchingItems, otherVersions,
+import type { Card } from './interview'
+import {addBookmark, canReplay, replayCard, copyVersion, emptyPage, identifyProject, locate, mark, matchingItems, otherVersions,
   practiceRecord, questionRecord, readPage, samePlace, writePage,
   type MemoryItem, type MemoryPage, type Place, type Practice, type ProjectKey, type Turn} from './memory'
 
 const props = defineProps<{
   project:ProjectSnapshot; path:string; selected:Anchor|null; position:number; turns:Turn[]; active:boolean
 }>()
-const emit = defineEmits<{jump:[target:Anchor];status:[state:{enabled:boolean;count:number}]}>()
+const emit = defineEmits<{jump:[target:Anchor];status:[state:{enabled:boolean;count:number}];replay:[card:Card]}>()
 const key = shallowRef<ProjectKey>()
 const page = shallowRef<MemoryPage>(emptyPage(''))
 const versions = shallowRef<ReturnType<typeof otherVersions>>([])
@@ -42,6 +43,11 @@ const label = (p:Place)=>p.path+' · L'+p.start+(p.end===p.start?'':'–'+p.end)
 function jump(place:Place) {
   const target = key.value && locate(key.value,place)
   if (target) emit('jump',target)
+}
+function retry(item:MemoryItem) {
+  const card = key.value && replayCard(key.value,props.project.files,item)
+  if (card) emit('replay',card)
+  else notice.value='原题所需的源码已变更或缺失，请从当前源码重新选题。'
 }
 watch([category,query],()=>{limit.value=20})
 watch([page,error],()=>emit('status',{enabled:page.value.enabled && !error.value,count:page.value.items.length}),{immediate:true})
@@ -250,7 +256,7 @@ function changeItem(item:MemoryItem,patch?:Partial<Pick<MemoryItem,'note'|'maste
             </div>
             <p v-else-if="item.note" class="body note">{{item.note}}</p>
             <div class="places">
-              <button v-for="(place,n) in item.places" :key="n" class="jump" :disabled="!locate(key,place)" @click="jump(place)">
+              <button v-for="(place,n) in item.places" :key="n" v-show="!item.replay || item.replay.cited?.includes(n)" class="jump" :disabled="!locate(key,place)" @click="jump(place)">
                 <FileCode2 :size="13"/><span>{{item.kind==='question'?'['+(n+1)+'] ':''}}{{label(place)}}{{!locate(key,place)?' · 文件已变更或缺失，已停用跳转':''}}</span>
               </button>
             </div>
@@ -258,6 +264,10 @@ function changeItem(item:MemoryItem,patch?:Partial<Pick<MemoryItem,'note'|'maste
               <button class="text-btn danger" @click="changeItem(item)">确认移除</button><button class="text-btn" @click="pendingClear=''">取消</button>
             </div>
             <div class="row tools" v-else>
+              <template v-if="item.replay">
+                <button v-if="canReplay(key,item)" class="text-btn" @click="retry(item)">重练此题</button>
+                <small v-else>原题依赖的源码已变更或缺失，请重新选题。</small>
+              </template>
               <button v-if="editing!==item.id" class="text-btn" @click="editing=item.id;draft=item.note">{{item.note?'编辑笔记':'写复习笔记'}}</button>
               <button class="text-btn danger" @click="pendingClear=item.id"><Trash2 :size="12"/>移除</button>
             </div>

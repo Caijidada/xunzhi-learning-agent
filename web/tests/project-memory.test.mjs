@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { addBookmark, copyVersion, emptyPage, identifyProject, locate, mark, matchingItems, otherVersions,
+import { replayInfo } from '../src/projects/interview.ts'
+import { addBookmark, canReplay, replayCard, copyVersion, emptyPage, identifyProject, locate, mark, matchingItems, otherVersions,
   practiceRecord, questionRecord, readPage, writePage } from '../src/projects/memory.ts'
 
 class BrowserStore extends Map {
@@ -93,6 +94,25 @@ test('only user-facing answers and cited locations survive, no raw retrieved sou
   assert.deepEqual(matchingItems(entries,'all','异常情况'),[interview])
   assert.deepEqual(matchingItems(entries,'question','SERVICE.ts'),[item])
   assert.deepEqual(matchingItems(entries,'bookmark','入口'),[saved])
+})
+
+test('replay rebuilds the exact round without archiving source or revealing the old answer and rejects stale context',async()=>{
+  const key=await identifyProject('book',files)
+  const card={ai:true,difficulty:'advanced',question:'讲讲这个边界情况',source_ids:['s1'],sources:[
+    {...primary,id:'s1',text:'  private stock = 5'},
+    {...alternate,id:'s2',text:'const app = boot()'},
+  ]}
+  const result={anchor:primary,question:card.question,answer:'旧作答',feedback:'上一轮点评',score:61,replay:replayInfo(card)}
+  const item=practiceRecord(key,result)
+  const stored=JSON.stringify(item)
+  assert.doesNotMatch(stored,/private stock|boot\(\)/)
+  assert.deepEqual(replayCard(key,files,JSON.parse(stored)),card)
+  assert.equal(canReplay(key,{...item,replay:undefined}),false)
+  assert.equal(canReplay(key,{...item,replay:{...item.replay,cited:[0,3]}}),false)
+  const changed=[files[0],{...files[1],text:'const app = changed()'}]
+  const updated=await identifyProject('book',changed)
+  assert.ok(locate(updated,item.places[0]))
+  assert.equal(replayCard(updated,changed,item),undefined)
 })
 
 test('pausing, clearing or changing a record is respected by later writes from stale tabs',async()=>{

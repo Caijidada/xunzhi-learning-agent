@@ -6,7 +6,15 @@ export type Challenge = { question:string; source_ids:string[] }
 export type Review = { score:number; feedback:string; points:string[]; follow_up:string; source_ids:string[] }
 export type Card = Challenge & { sources:Snippet[]; ai:boolean; difficulty:Difficulty; follow?:boolean }
 export type Attempt = { card:Card; answer:string; review:Review }
-export type Practice = { question:string; answer:string; feedback:string; score:number; anchor:Anchor }
+export type Practice = {
+  question:string; answer:string; feedback:string; score:number; anchor:Anchor
+  replay?: { ai:boolean; difficulty:Difficulty; anchors:Anchor[]; cited:number[] }
+}
+
+export function replayInfo(card:Card):Practice['replay'] {
+  return { ai:card.ai, difficulty:card.difficulty, anchors:card.sources.map(anchorOf),
+    cited:card.sources.flatMap((s,i)=>card.source_ids.includes(s.id) ? [i] : []) }
+}
 
 export const levels = [
   { id:'basic', label:'读懂实现', tip:'讲清输入、处理过程和结果' },

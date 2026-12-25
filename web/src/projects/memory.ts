@@ -1,12 +1,14 @@
 import type { Anchor, ProjectFile, Snippet } from './retrieval'
 import type { Answer } from './useProject'
+import type { Card, Difficulty, Practice } from './interview'
+export type { Practice } from './interview'
 
 export type Turn = { question:string; response?:Answer; sources:Snippet[]; focus?:Anchor }
-export type Practice = { question:string; answer:string; feedback:string; score:number; anchor:Anchor }
 export type Place = Anchor & { digest:string }
 export type MemoryItem = {
   id:string; kind:'bookmark'|'question'|'practice'; date:number; title:string; note:string
   mastered:boolean; places:Place[]; body:string; score?:number
+  replay?:{ ai:boolean; difficulty:Difficulty; cited:number[] }
 }
 export type MemoryPage = {
   version:1; name:string; enabled:boolean; updated:number; revision:string
@@ -98,7 +100,41 @@ export function practiceRecord(project:ProjectKey, result:Practice) {
   const place = mark(project,result.anchor)
   if (!place) return
   const summary = '我的回答\n' + result.answer + '\n\n反馈\n' + result.feedback
-  return {...entry('practice',result.question,[place],summary),score:result.score}
+  const item = entry('practice',result.question,[place],summary)
+  item.score = result.score
+  if (result.replay) {
+    const {ai,difficulty,anchors,cited} = result.replay
+    const places = anchors.map(a=>mark(project,a))
+    if (places.every((p):p is Place=>!!p) && samePlace(places[0],place)) {
+      item.places = places
+      item.replay = {ai,difficulty,cited}
+    }
+  }
+  return item
+}
+
+// Keep source text out of the archive. Rebuild the original context only on
+// demand, after checking every file, including dependencies outside the focus.
+export function canReplay(project:ProjectKey,item:MemoryItem) {
+  const r = item.replay
+  return item.kind==='practice' && !!r && typeof r.ai==='boolean' &&
+    ['basic','advanced','design'].includes(r.difficulty) && item.places.length>0 && item.places.length<=6 &&
+    Array.isArray(r.cited) && r.cited.includes(0) &&
+    r.cited.every(i=>Number.isInteger(i) && i>=0 && i<item.places.length) &&
+    item.places.every(p=>!!locate(project,p))
+}
+
+export function replayCard(project:ProjectKey, files:ProjectFile[], item:MemoryItem):Card|undefined {
+  if (!item.replay || !canReplay(project,item)) return
+  const sources:Snippet[] = []
+  for (const {path,start,end} of item.places) {
+    const file = files.find(f=>f.path===path)
+    const text = file?.text.split('\n').slice(start-1,end).join('\n')
+    if (!text?.trim() || text.length>4000) return
+    sources.push({id:'s'+(sources.length+1),path,start,end,text})
+  }
+  const {ai,difficulty,cited} = item.replay
+  return {ai,difficulty,question:item.title,sources,source_ids:cited.map(i=>sources[i].id)}
 }
 
 export function matchingItems(items:MemoryItem[], category:MemoryItem['kind']|'all'|'review', query:string) {
@@ -118,6 +154,7 @@ function validItem(item:MemoryItem) {
   return item && ['question','practice','bookmark'].includes(item.kind) &&
     [item.id,item.title,item.body,item.note].every(t=>typeof t==='string') &&
     Number.isFinite(item.date) && typeof item.mastered==='boolean'
+    && (item.replay===undefined || Array.isArray(item.replay?.cited))
     && Array.isArray(item.places) && item.places.every(validPlace)
 }
 

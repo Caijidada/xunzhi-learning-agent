@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from 'vue'
-import { ArrowLeft, ArrowUpRight, BookOpen, ChevronRight, CodeXml, Files, FileCode2, Route, Network, Bookmark,
+import { ArrowLeft, ArrowUpRight, BookOpen, ChevronRight, CodeXml, Files, FileCode2, Route, Network, Bookmark, GraduationCap,
   Folder, FolderOpen, ListTree, LoaderCircle, MessageCircle, Search, Send, ShieldCheck, Sparkles, X } from '@lucide/vue'
 import { basename, fileTree } from './guide'
 import type { Anchor } from './retrieval'
@@ -12,6 +12,7 @@ import SourcePreview from './SourcePreview.vue'
 import SourcePane from './SourcePane.vue'
 import ProjectFlow from './ProjectFlow.vue'
 import ProjectMemory from './ProjectMemory.vue'
+import ProjectInterview from './ProjectInterview.vue'
 
 const emit = defineEmits<{settings:[]}>()
 const {path,snapshot,guide,links,flows,models,overview,summary,selected,question,turns,hits,progress,error,pending,
@@ -33,6 +34,7 @@ const tools = [
   {id:'flow',name:'业务流程',icon:Route},
   {id:'map',name:'架构图',icon:Network},
   {id:'memory',name:'学习记忆',icon:Bookmark},
+  {id:'interview',name:'面试训练',icon:GraduationCap},
 ] as const
 type Tool = typeof tools[number]['id']
 const activeTool = ref<Tool>('source')
@@ -154,7 +156,7 @@ function keydown(e:KeyboardEvent) {
       <div class="intro">
         <div class="project-emblem"><FolderOpen :size="31" :stroke-width="1.5"/></div>
         <h1>从一个项目开始读代码</h1>
-        <p>先看入口和目录分工。读到不明白的地方，选中几行提问，再顺着回答跳到相关文件。</p>
+        <p>从架构图找到入口，跟着一次请求读到实现。选中代码提问、记笔记，再用源码练面试。</p>
         <div class="actions">
           <button class="button primary" @click="input?.click()"><FolderOpen :size="16"/>选择项目文件夹</button>
           <button class="button" @click="scan(sampleFolder(),true)">试读书架示例<ArrowUpRight :size="15"/></button>
@@ -165,7 +167,7 @@ function keydown(e:KeyboardEvent) {
         <button v-else class="text-btn configure" @click="emit('settings')">连接规划模型，可生成 AI 导读 <ChevronRight :size="14"/></button>
         <div class="privacy"><ShieldCheck :size="17"/><div>默认仅在浏览器中读取，不执行代码。刷新后需重选目录，可自行开启本机学习记忆。
           <details><summary>查看筛选规则与隐私说明</summary>
-            读取常见 UTF-8 源码和项目说明，最多 1,500 个文件、共 16 MiB，单文件不超过 256 KiB。跳过依赖、隐藏文件、常见凭据和浏览器提供的 .gitignore 所排除的文件。过滤可能有遗漏，请先核对敏感内容。启用 AI 后，相关代码片段和相对路径会经本机服务发给对应模型，答疑还会带上问题及最近四轮 AI 对话。主动开启学习记忆后，当前浏览器会保存阅读位置、笔记和问答等记录。
+            读取常见 UTF-8 源码和项目说明，最多 1,500 个文件、共 16 MiB，单文件不超过 256 KiB。跳过依赖、隐藏文件、常见凭据和浏览器提供的 .gitignore 所排除的文件。过滤可能有遗漏，请先核对敏感内容。启用 AI 后，相关代码片段和相对路径会经本机服务发给对应模型，答疑还会带上问题及最近四轮 AI 对话。AI 面试点评还会发送本轮题目和作答。主动开启学习记忆后，当前浏览器会保存阅读位置、笔记和问答等记录。
           </details></div>
         </div>
       </div>
@@ -215,6 +217,9 @@ function keydown(e:KeyboardEvent) {
             </button>
           </nav>
           <div v-if="!flows && (activeTool==='flow' || activeTool==='map')" class="building" role="status"><LoaderCircle class="spin" :size="18"/>正在本机解析源码关系…</div>
+          <ProjectInterview :active="activeTool==='interview'" :overview="overview" :sources="hits"
+            :selected="selected" :path="path" :file="file" :model="models?.tutor" :local-only="localOnly"
+            :remember="memoryState.enabled" @jump="jump" @settings="emit('settings')" @practice="memoryView?.recordPractice($event)"/>
           <ProjectMemory ref="memoryView" :active="activeTool==='memory'" :project="snapshot"
             :path="path" :selected="selected" :position="currentLine" :turns="turns" @jump="jump" @status="memoryState=$event"/>
           <ProjectArchitecture v-if="flows && mapOpened" v-show="activeTool==='map'" :index="flows"

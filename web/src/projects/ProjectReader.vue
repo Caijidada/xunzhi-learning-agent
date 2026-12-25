@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { ArrowLeft, ArrowUpRight, BookOpen, ChevronRight, CodeXml, Files, FileCode2, Route,
+import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from 'vue'
+import { ArrowLeft, ArrowUpRight, BookOpen, ChevronRight, CodeXml, Files, FileCode2, Route, Network,
   Folder, FolderOpen, ListTree, LoaderCircle, MessageCircle, Search, Send, ShieldCheck, Sparkles, X } from '@lucide/vue'
 import { basename, fileTree } from './guide'
 import type { Anchor } from './retrieval'
@@ -27,14 +27,18 @@ const flowView = ref<InstanceType<typeof ProjectFlow>>()
 const tools = [
   {id:'source',name:'阅读',icon:BookOpen},
   {id:'flow',name:'业务流程',icon:Route},
+  {id:'map',name:'架构图',icon:Network},
 ] as const
 type Tool = typeof tools[number]['id']
 const activeTool = ref<Tool>('source')
 const flowOpened = ref(false)
+const mapOpened = ref(false)
+const ProjectArchitecture = defineAsyncComponent(()=>import('./ProjectArchitecture.vue'))
 function chooseTool(tool:Tool) {
   mobile.value = 'read'
   activeTool.value = tool
   if(tool==='flow') flowOpened.value=true
+  if(tool==='map') mapOpened.value=true
 }
 async function traceAt(anchor:Anchor) {
   chooseTool('flow')
@@ -68,6 +72,7 @@ function choose(e:Event) {
 function resetView() {
   activeTool.value = 'source'
   flowOpened.value = false
+  mapOpened.value = false
   mobile.value = 'read'
   filter.value = ''
   expanded.value = false
@@ -199,7 +204,9 @@ function keydown(e:KeyboardEvent) {
             <button v-for="tool in tools" :key="tool.id" :aria-pressed="activeTool===tool.id"
               @click="chooseTool(tool.id)"><component :is="tool.icon" :size="15"/>{{tool.name}}</button>
           </nav>
-          <div v-if="!flows && activeTool==='flow'" class="building" role="status"><LoaderCircle class="spin" :size="18"/>正在本机解析源码关系…</div>
+          <div v-if="!flows && (activeTool==='flow' || activeTool==='map')" class="building" role="status"><LoaderCircle class="spin" :size="18"/>正在本机解析源码关系…</div>
+          <ProjectArchitecture v-if="flows && mapOpened" v-show="activeTool==='map'" :index="flows"
+            :files="snapshot.files" :path="path" @jump="jump" @trace="traceAt"/>
           <ProjectFlow v-if="flows && flowOpened" v-show="activeTool==='flow'" :index="flows" ref="flowView"
             :files="snapshot.files" :path="path" :selected="selected" @jump="jump" @ask="askAbout"/>
           <div class="source-body" v-show="activeTool==='source'">

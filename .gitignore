@@ -1,5 +1,6 @@
 .DS_Store
 .idea/
+.vscode/
 .venv/
 __pycache__/
 .pytest_cache/
@@ -7,11 +8,25 @@ __pycache__/
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.p12
+*.pfx
 data/
+*.sqlite
+*.sqlite3
+*.db
+*.sqlite-*
+*.sqlite3-*
+*.db-*
 web/node_modules/
 web/dist/
 web/*.tsbuildinfo
 artifacts/
+
+# Local exports and personal documents
+/output/
+*.[pP][dD][fF]
 
 # Local planning and development notes
 /docs/*.md

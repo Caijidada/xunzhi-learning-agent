@@ -15,7 +15,7 @@ import ProjectMemory from './ProjectMemory.vue'
 import ProjectInterview from './ProjectInterview.vue'
 
 const emit = defineEmits<{settings:[]}>()
-const {path,snapshot,guide,links,flows,models,overview,summary,selected,question,turns,hits,progress,error,pending,
+const {path,snapshot,guide,links,flows,models,overview,summary,selected,flowTarget,question,turns,hits,progress,error,pending,
   canAsk,localOnly,history,searching,selectionError,autoGuide,scan,close,send,abort,generate,loadModels} = useProject()
 const input = ref<HTMLInputElement>()
 const pane = ref<InstanceType<typeof SourcePane>>()
@@ -52,8 +52,10 @@ async function traceAt(anchor:Anchor) {
   await nextTick()
   flowView.value?.from(anchor)
 }
-async function askAbout(anchor:Anchor, prompt:string) {
+async function askAbout(anchor:Anchor, prompt:string, target:Anchor) {
   await openFile(anchor.path,anchor)
+  if (selected.value?.path!==anchor.path || selected.value.start!==anchor.start) return
+  flowTarget.value = target
   askFromHere(prompt)
 }
 const filter = ref('')

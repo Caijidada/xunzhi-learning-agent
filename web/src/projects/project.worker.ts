@@ -6,7 +6,7 @@ import { buildFlows } from './flow'
 
 export type Work =
   | { kind: 'scan'; files: File[]; paths: string[] }
-  | { kind: 'search'; query: string; focus?: Anchor; currentPath?: string; seq: number }
+  | { kind: 'search'; query: string; focus?: Anchor; currentPath?: string; target?: Anchor; seq: number }
 
 let index: ReturnType<typeof createIndex>
 self.onmessage = async ({ data }: MessageEvent<Work>) => {
@@ -35,7 +35,7 @@ self.onmessage = async ({ data }: MessageEvent<Work>) => {
         self.postMessage({kind:'flows', flows:{edges:[], starts:[], truncated:true}})
       }
     } else {
-      const sources = index.search(data.query, data.focus, data.currentPath)
+      const sources = index.search(data.query, data.focus, data.currentPath, data.target)
       self.postMessage({kind:'hits', sources, seq:data.seq})
     }
   } catch (e) {

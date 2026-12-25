@@ -18,6 +18,7 @@ export function useProject() {
   const links = shallowRef<ReturnType<typeof importLinks>>()
   const flows = shallowRef<FlowIndex>()
   const selected = ref<Selection>(null)
+  const flowTarget = shallowRef<Anchor>()
   const path = ref('')
   const question = ref('')
   const models = shallowRef<Settings>()
@@ -115,8 +116,11 @@ export function useProject() {
     worker.postMessage({kind:'scan',files,paths:files.map(f=>f.webkitRelativePath)} satisfies Work)
   }
 
+  // The second endpoint belongs only to the current flow question.
+  watch([path, selected], () => { flowTarget.value = undefined }, {flush:'sync'})
+  watch(question, value => { if (!value.trim()) flowTarget.value = undefined }, {flush:'sync'})
   // Invalidate the preview synchronously. A late search must never send the previous selection.
-  watch([question, path, selected], () => {
+  watch([question, path, selected, flowTarget], () => {
     clearTimeout(debounce)
     queued = undefined
     const seqNow = ++seq
@@ -132,7 +136,8 @@ export function useProject() {
     }
     searching.value = true
     debounce = setTimeout(() => {
-      worker?.postMessage({kind:'search',seq:seqNow,query,focus,currentPath:path.value} satisfies Work)
+      worker?.postMessage({kind:'search',seq:seqNow,query,focus,currentPath:path.value,
+        target:flowTarget.value ? {...flowTarget.value} : undefined} satisfies Work)
     }, 120)
   }, {flush:'sync'})
 
@@ -181,6 +186,6 @@ export function useProject() {
     error.value = ''
   }
   onBeforeUnmount(close)
-  return {path, snapshot, selected, guide, links, flows, overview, summary, models, canAsk, localOnly, history, turns, hits,
+  return {path, snapshot, selected, flowTarget, guide, links, flows, overview, summary, models, canAsk, localOnly, history, turns, hits,
     progress, searching, selectionError, error, pending, question, autoGuide, scan, close, send, generate, abort, loadModels}
 }

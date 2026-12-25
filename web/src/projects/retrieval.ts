@@ -162,7 +162,7 @@ export function createIndex(files: ProjectFile[]) {
     return collect([...first, ...rest])
   }
 
-  function search(query: string, focus?: Anchor, currentPath?: string) {
+  function search(query: string, focus?: Anchor, currentPath?: string, target?: Anchor) {
     let selection: Excerpt | undefined
     if (focus) {
       const { path, start, end } = focus
@@ -208,6 +208,12 @@ export function createIndex(files: ProjectFile[]) {
     if (!ranked.length && !selection && !currentPath) return overview()
     ranked.sort((a, b) => b.score - a.score)
     const hits = ranked.map(hit => hit.item)
+    // A resolved call or route is stronger evidence than another lexical match.
+    if (selection && target) {
+      const destination = chunks.find(({excerpt:e}) => e.path === target.path &&
+        e.start <= target.start && target.start <= e.end)?.excerpt
+      if (destination) return collect([destination, ...hits.filter(hit => hit !== destination)], selection)
+    }
     // Keep a representative from the open file even for a deictic question like “它负责什么？”
     if (currentPath && !selection) {
       const current = hits.find(hit => hit.path === currentPath) ??

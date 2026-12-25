@@ -79,6 +79,23 @@ test('large projects preserve real line numbers and both budgets including the f
   assert.deepEqual(createIndex([]).search('项目入口'), [])
 })
 
+test('questions about a flow keep the resolved endpoint ahead of competing keyword hits for just this search', () => {
+  const files = [
+    {path:'api.ts',text:'fetch("/books")'},
+    ...Array.from({length:20},(_,i)=>({path:'books'+i+'.ts',text:'function books() {}'})),
+    {path:'main.py',text:'# header\n'.repeat(80)+'def list_all(): pass'},
+  ]
+  const index = createIndex(files)
+  const focus = {path:'api.ts',start:1,end:1}
+  const target = {path:'main.py',start:81,end:81}
+  const hits = index.search('books',focus,focus.path,target)
+  verify(hits,files)
+  assert.equal(hits[0].path, focus.path)
+  assert.equal(hits[1].path, target.path)
+  assert.match(hits[1].text,/list_all/)
+  assert.ok(!index.search('books',focus).some(hit=>hit.path===target.path))
+})
+
 test('an open file provides context for a short follow-up without forcing a false line selection', () => {
   const files = [
     {path:'README.md',text:'Overview'},

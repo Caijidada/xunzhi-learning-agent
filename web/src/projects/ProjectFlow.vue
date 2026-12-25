@@ -6,7 +6,7 @@ import { traceFlow, type FlowEdge, type FlowIndex, type FlowStart } from './flow
 import { basename } from './guide'
 
 const props = defineProps<{ index:FlowIndex; files:ProjectFile[]; path:string; selected:Anchor|null }>()
-const emit = defineEmits<{jump:[anchor:Anchor];ask:[anchor:Anchor,question:string]}>()
+const emit = defineEmits<{jump:[anchor:Anchor];ask:[anchor:Anchor,question:string,target:Anchor]}>()
 const types:Record<string,string> = {event:'界面事件',call:'函数调用',http:'接口请求',import:'文件导入',link:'关联'}
 const origin = shallowRef<FlowStart>()
 const direction = ref<'forward'|'backward'>('forward')
@@ -30,9 +30,10 @@ const pair = computed(()=>{
     {anchor:link.to,role:link.kind==='http'?'处理接口':link.kind==='import'?'导入目标':'定义处'}]
   return (reversed?sides.reverse():sides).map(({anchor,role})=>{
     const lines = (filesByPath.value.get(anchor.path)??'').split('\n')
-    const start = anchor.start
+    const hasRoute = link.kind==='http' && anchor===link.to && /^\s*@/.test(lines[anchor.start-2] ?? '')
+    const start = hasRoute ? anchor.start-1 : anchor.start
     const end = Math.min(lines.length,anchor.end,start+5)
-    return {anchor,role,lines:lines.slice(start-1,end),more:anchor.end-end}
+    return {anchor,role,start,lines:lines.slice(start-1,end),more:anchor.end-end}
   })
 })
 function select(start:FlowStart, reverse=false) {
@@ -55,7 +56,7 @@ function flip() {
 }
 function ask(link:FlowEdge) {
   emit('ask',link.from,'请根据 '+link.from.path+' 第 '+link.from.start+' 行与 '+link.to.path+' 第 '+link.to.start+
-    ' 行，解释「'+link.label+'」如何衔接。哪些信息能从源码确认，哪些还需要运行验证？')
+    ' 行，解释「'+link.label+'」如何衔接。哪些信息能从源码确认，哪些还需要运行验证？',link.to)
 }
 watch(search,()=>{cap.value=25})
 watch(()=>props.index,()=>{
@@ -110,7 +111,7 @@ defineExpose({from})
               <div v-if="i" class="bridge"><ArrowDown :size="15"/>{{direction==='forward'?'到达':'来自'}}</div>
               <button class="source" @click="emit('jump',side.anchor)">
                 <strong><span>{{side.role}}</span>{{side.anchor.path}} · L{{side.anchor.start}}<ArrowUpRight :size="14"/></strong>
-                <code v-for="(line,j) in side.lines" :key="j"><i>{{side.anchor.start+j}}</i><span>{{line||' '}}</span></code>
+                <code v-for="(line,j) in side.lines" :key="j"><i>{{side.start+j}}</i><span>{{line||' '}}</span></code>
                 <small v-if="side.more>0">另有 {{side.more}} 行，打开源码查看</small>
               </button>
             </template>

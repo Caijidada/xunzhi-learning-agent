@@ -23,7 +23,7 @@ test('walk the bundled Vue button through the client and POST handler to invento
   assert.deepEqual(trace.map(e=>[e.kind,e.from,e.to]),[
     ['event',at(view,13),at(view,6,9)],
     ['call',at(view,7),at(api,1,6)],
-    ['http',at(api,2),at(server,7,8)],
+    ['http',at(api,2,4),at(server,7,8)],
     ['call',at(server,8),at(service,3,8)],
   ])
   assert.deepEqual(traceFlow(graph,at(service,7),'backward'),trace.slice().reverse())

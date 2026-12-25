@@ -173,6 +173,8 @@ function analyze({path, text}: ProjectFile, imports: Map<number,string>): Unit {
             return
           }
           const request = isJava || isPy ? '' : httpRequest(name, args, read)
+          // Keep the method with its URL when fetch options span multiple lines.
+          if (request && node.to - node.from <= 2000) from.end = line(offset + node.to - 1)
           sites.push({from, name, owner:owners.at(-1)?.anchor, request})
           return
         }

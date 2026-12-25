@@ -79,7 +79,7 @@ function formatTime(t:number){return new Date(t*1000).toLocaleString('zh-CN',{mo
     <div v-if="stoppedNotice" role="status" class="stop-notice">{{stoppedNotice}}</div>
     <div v-if="!(job?.status==='cancelled' && ['prepare','regenerate'].includes(job.kind)) && !(reviewWait && reviewWait.id===job?.id && view==='learn') && job && job.status!=='completed'" class="job-banner" :role="job.status==='failed'?'alert':'status'" :class="{'job-error':['failed','interrupted'].includes(job.status)}"><LoaderCircle v-if="busy" :size="15" class="spin"/><span>{{job.error?.message || job.message || '正在准备…'}}</span><button v-if="busy" class="text-btn" @click="cancel">停止</button><button v-else-if="['failed','interrupted','cancelled'].includes(job.status)" class="text-btn" @click="retry"><RotateCcw :size="13"/>继续尝试</button></div>
 
-    <div v-if="loading" class="initial-loading"><span class="brand-symbol"><Layers3 :size="28"/></span><p>打开你的学习空间…</p><LoaderCircle class="spin" :size="20"/></div>
+    <div v-if="loading && view!=='project'" class="initial-loading"><span class="brand-symbol"><Layers3 :size="28"/></span><p>打开你的学习空间…</p><LoaderCircle class="spin" :size="20"/></div>
 
     <template v-else-if="view==='learn'&&course">
       <div class="workspace-heading"><div class="breadcrumbs"><button class="icon-btn mobile-menu" @click="toggleLeft" aria-label="展开学习目录"><Menu :size="19"/></button><span>我的学习</span><ChevronRight :size="13"/><span>{{course.title}}</span></div><div class="book-progress" title="按已标记「我理解了」的正文小节计算">

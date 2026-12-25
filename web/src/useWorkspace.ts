@@ -79,12 +79,12 @@ export function useWorkspace() {
       }
     }
   }
-  async function openCourse(id:string) {
+  async function openCourse(id:string, navigate=true) {
     course.value = await api<Course>(`/courses/${id}`)
     localStorage.setItem('xunzhi.course', id)
     await loadUnit(course.value.progress.unit_id, true)
     await refreshPlan()
-    view.value = 'learn'
+    if (navigate) view.value = 'learn'
   }
   async function selectUnit(u:Unit) {
     if(!course.value) return
@@ -278,7 +278,8 @@ export function useWorkspace() {
       health.value=await api('/health'); await refreshCourses()
       const saved=localStorage.getItem('xunzhi.course')
       const target=courses.value.find(c=>c.id===saved)||courses.value[0]
-      if(target) await openCourse(target.id)
+      // Restoring a course can finish after the reader has navigated to a project.
+      if(target) await openCourse(target.id,false)
       loading.value=false
       const pending=localStorage.getItem('xunzhi.pending')
       if(pending) { const p=JSON.parse(pending); await watchJob(await api<Job>(`/jobs/${p.id}`),p) }

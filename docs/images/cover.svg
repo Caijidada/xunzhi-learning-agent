@@ -1,17 +1,49 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 238" role="img" aria-labelledby="title">
-  <title id="title">循知 · 个人学习 Agent</title>
-  <rect width="1200" height="238" rx="18" fill="#193c32"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 234" width="1200" height="234" role="img" aria-labelledby="title desc">
+  <title id="title">循知 XunZhi · 个人学习 Agent</title>
+  <desc id="desc">读项目，学教材，用源码练面试。示意图展示一次借书请求从界面到服务端的四个位置。</desc>
+  <defs>
+    <linearGradient id="ink" x2="1" y2=".35">
+      <stop stop-color="#112f29"/><stop offset="1" stop-color="#204e40"/>
+    </linearGradient>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r=".95" fill="#94c9a9" opacity=".24"/>
+    </pattern>
+    <linearGradient id="fade">
+      <stop offset="0" stop-color="black"/><stop offset=".32" stop-color="white"/>
+    </linearGradient>
+    <mask id="dots"><rect x="420" width="780" height="234" fill="url(#fade)"/></mask>
+  </defs>
+  <rect width="1200" height="234" rx="20" fill="url(#ink)"/>
+  <rect x="420" width="780" height="234" rx="20" fill="url(#grid)" mask="url(#dots)"/>
   <g font-family="system-ui,'PingFang SC','Microsoft YaHei',sans-serif">
-    <text x="54" y="59" fill="#b6c9a8" font-size="16" letter-spacing="4">XUNZHI</text>
-    <text x="50" y="148" fill="#fffaf0" font-size="77" font-weight="650" letter-spacing="5">循知</text>
-    <text x="56" y="196" fill="#e0e7d6" font-size="23">读教材、读源码，遇到疑问随时问</text>
-  </g>
-  <g fill="none" stroke-linejoin="round" stroke-linecap="round">
-    <path d="m690 129 168 67 202-82-168-66z" fill="#264c40" stroke="#81a48a" stroke-width="2"/>
-    <path d="m690 111 168 66 202-81-168-66z" fill="#47705b" stroke="#afc7a8" stroke-width="2"/>
-    <path d="m690 93 168 66 202-81-168-66z" fill="#e2e9cf" stroke="#e2e9cf" stroke-width="2"/>
-    <path d="m774 126 201-81" stroke="#95ac8d" stroke-width="2"/>
-    <path d="m751 89 100-40m-78 48 86-34m-20 55 97-39m-76 47 62-25" stroke="#9bae96" stroke-width="4"/>
-    <path d="m924 105 27 10v30l-13-10-14 1z" fill="#dbaf70"/>
+    <g transform="translate(53 40)" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke="#c3ddbc" stroke-width="2.4">
+      <path d="M0 8 17 0l17 8-17 8z" fill="#c3ddbc"/>
+      <path d="m0 15 17 8 17-8M0 22l17 8 17-8"/>
+    </g>
+    <text x="103" y="63" font-size="19" font-weight="600" letter-spacing="4" fill="#c3ddbc">XUNZHI</text>
+    <text x="48" y="145" fill="#fffdf3" font-weight="650" font-size="72" letter-spacing="4">循知</text>
+    <text x="54" y="195" fill="#dfecdc" font-size="25" letter-spacing="1">读项目，学教材，用源码练面试</text>
+    <g stroke="#b6d3ad" fill="none" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M745 65h112m-8-6 8 6-8 6M988 95v44m-6-8 6 8 6-8M863 170H751m8-6-8 6 8 6"/>
+      <circle cx="798" cy="65" r="4" fill="#a9cda6"/>
+      <circle cx="804" cy="170" r="4" fill="#a9cda6"/>
+    </g>
+    <g fill="#204739" stroke="#709582" stroke-width="1.5">
+      <rect x="511" y="35" width="234" height="60" rx="14"/>
+      <rect x="863" y="35" width="250" height="60" rx="14"/>
+      <rect x="863" y="145" width="250" height="50" rx="14"/>
+      <rect x="511" y="145" width="234" height="50" rx="14" fill="#dff0d5" stroke="#dff0d5"/>
+    </g>
+    <g font-family="'SFMono-Regular',Consolas,'Liberation Mono',monospace" font-size="20" fill="#f0f8e7">
+      <text x="559" y="72">Bookshelf.vue</text>
+      <text x="917" y="72">borrowBook()</text>
+      <text x="940" y="177">main.py</text>
+      <text x="554" y="177" fill="#173c31" font-weight="650">borrow_book()</text>
+      <text x="1005" y="126" fill="#efc779" font-size="17" font-weight="600">POST</text>
+    </g>
+    <g fill="#aaceaa" font-family="monospace" font-size="15">
+      <text x="526" y="70">01</text><text x="879" y="70">02</text>
+      <text x="879" y="175">03</text><text x="526" y="175" fill="#53795c">04</text>
+    </g>
   </g>
 </svg>

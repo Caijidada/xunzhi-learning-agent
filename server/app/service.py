@@ -7,7 +7,7 @@ from pathlib import Path
 from .store import Store, uid
 from .config import Settings
 from .domain import AppError, Lesson, TutorResponse, TurnRequest
-from .materials import parse_pdf, build_units, retrieve
+from .materials import parse_pdf, build_units, tutor_sources
 from .provider import ModelGateway
 from .demo import demo_response
 from .pedagogy import LESSON_TASK, TUTOR_TASK, DISPLAY_CAPABILITIES
@@ -172,16 +172,32 @@ class LearningService:
         req = TurnRequest.model_validate(payload["request"])
         unit = self.store.unit(course["id"], req.unit_id)
         self.store.update_job(job_id, "running", "正在定位你的问题")
-        all_chunks = self.store.chunks(course["document_id"])
-        sources = await asyncio.to_thread(retrieve, all_chunks, req.message + " " + req.selected_text, unit["source_ids"])
-        if self.settings.configured:
-            history = self.store.turns(course["id"], unit["id"])[-4:]
+        history = self.store.turns(course["id"], unit["id"])[-4:]
+        last_blocks = history[-1]["data"]["response"]["blocks"] if history else []
+        last_ids = [sid for block in last_blocks for sid in block.get("source_ids", [])]
+        current_lesson = self.store.lesson(unit["id"]) or {}
+        current_blocks = current_lesson.get("blocks", [])
+        position = self.store.progress(course["id"])
+        start = position['block_index'] if position['unit_id'] == unit['id'] else 0
+        start = min(start, max(0, len(current_blocks) - 1))
+        if req.selected_text:
+            anchor = req.block_index if req.lesson_revision == current_lesson.get("revision", 0) else None
+        else:
+            anchor = start
+        block_ids = (current_blocks[anchor].get("source_ids", [])
+                     if anchor is not None and anchor < len(current_blocks) else [])
+        sources = await asyncio.to_thread(
+            tutor_sources, self.store.chunks(course["document_id"]), req.message, req.selected_text,
+            unit["source_ids"], block_ids, last_ids,
+        )
+        if not sources:
+            response = {"action": "clarify", "reason": "未找到相关原文", "blocks": [{
+                "type": "callout", "title": "这份资料中没有找到相关原文",
+                "body": "试试书里使用的术语，或选中想了解的段落再问。", "source_ids": [],
+            }]}
+            metrics, mode = {}, "extractive"
+        elif self.settings.configured:
             records = [e for e in self.store.events(course["id"]) if e["unit_id"] == unit["id"]][:8]
-            current_lesson = self.store.lesson(unit["id"])
-            current_blocks = (current_lesson or {}).get("blocks", [])
-            position = self.store.progress(course["id"])
-            start = position['block_index'] if position['unit_id'] == unit['id'] else 0
-            start = min(start, max(0, len(current_blocks) - 1))
             response, metrics = await self.gateway.generate(
                 TUTOR_TASK + (" 当前问题指向 selected_text 中的选区。先引用选区中的关键字并解释它。历史对话、书签附近的讲解和检索材料仅用于补充，不能替换选区。" if req.selected_text else ""),
                 {"learner_preferences":course.get("preferences",{}),"question": req.message, "intent": req.intent, "selected_text": req.selected_text, "unit": unit["title"],

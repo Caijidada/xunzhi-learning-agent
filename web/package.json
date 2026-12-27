@@ -8,6 +8,7 @@
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "eval:retrieval": "node --experimental-strip-types eval/retrieval/run.mjs",
     "test:workspace": "node tests/project-workspace.e2e.mjs"
   },
   "dependencies": {

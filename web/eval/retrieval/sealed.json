@@ -1,0 +1,22 @@
+[
+  {"id":"x15","repo":"xunzhi","query":"后端上传文档的接口怎么识别文件是不是真的以 PDF 文件头开头？","targets":[{"path":"server/app/main.py","line":291}]},
+  {"id":"x16","repo":"xunzhi","query":"原文已经修改过了，重新生成时如何防止旧的讲义草稿被继续使用？","targets":[{"path":"server/app/lessons.py","line":16}]},
+  {"id":"x17","repo":"xunzhi","query":"提问时，选中的教材文字如何参与搜索，当前小节的内容又是如何获得额外权重的？","multi":true,"targets":[{"path":"server/app/service.py","line":176},{"path":"server/app/materials.py","line":110}]},
+  {"id":"x18","repo":"xunzhi","query":"从备份包恢复数据时，上传大小和解压后文件总量分别在哪里设限？","multi":true,"targets":[{"path":"server/app/main.py","line":139},{"path":"server/app/portable_backup.py","line":56}]},
+  {"id":"x19","repo":"xunzhi","query":"项目问答怎样保证第一段回答引用了我当前选中的源码？","targets":[{"path":"server/app/project_assist.py","line":129}]},
+  {"id":"x20","repo":"xunzhi","query":"架构图从按文件切换为按目录查看，依赖边的两端是怎么重新分组的？","targets":[{"path":"web/src/projects/architecture.ts","line":24}]},
+  {"id":"e14","repo":"express","query":"req.hostname 去掉端口时怎么避免误删 IPv6 地址里的冒号？","targets":[{"path":"lib/request.js","line":441}]},
+  {"id":"e15","repo":"express","query":"父应用挂载的子应用处理完请求后，在哪里恢复原来的请求和响应原型？","targets":[{"path":"lib/application.js","line":233}]},
+  {"id":"e16","repo":"express","query":"路由器第一次创建时，如何决定是否区分大小写以及严格匹配路径？","targets":[{"path":"lib/application.js","line":75}]},
+  {"id":"e17","repo":"express","query":"按名称找不到对应的视图文件时，还会尝试目录下的哪个默认模板？","targets":[{"path":"lib/view.js","line":181}]},
+  {"id":"e18","repo":"express","query":"为什么 req.subdomains 会忽略域名最后两段？默认值和截取逻辑分别在哪？","multi":true,"targets":[{"path":"lib/application.js","line":98},{"path":"lib/request.js","line":381}]},
+  {"id":"e19","repo":"express","query":"服务端是根据哪一个请求头识别 Ajax 请求的？","targets":[{"path":"lib/request.js","line":497}]},
+  {"id":"e20","repo":"express","query":"从 express() 返回的函数收到请求后，哪两步把它交给应用再交给路由处理？","multi":true,"targets":[{"path":"lib/express.js","line":38},{"path":"lib/application.js","line":177}]},
+  {"id":"p14","repo":"petclinic","query":"编辑宠物名称时，如何区分与自己同名和与另一只宠物重名？","targets":[{"path":"src/main/java/org/springframework/samples/petclinic/owner/PetController.java","line":153}]},
+  {"id":"p15","repo":"petclinic","query":"查询兽医列表时，超过最后一页会被跳转到哪里？","targets":[{"path":"src/main/java/org/springframework/samples/petclinic/vet/VetController.java","line":51}]},
+  {"id":"p16","repo":"petclinic","query":"宠物的就诊历史在数据库映射里是按日期升序还是降序排列的？","targets":[{"path":"src/main/java/org/springframework/samples/petclinic/owner/Pet.java","line":58}]},
+  {"id":"p17","repo":"petclinic","query":"/vets 接口取出全部兽医后放进了什么对象，里面的列表又是在哪里初始化的？","multi":true,"targets":[{"path":"src/main/java/org/springframework/samples/petclinic/vet/VetController.java","line":77},{"path":"src/main/java/org/springframework/samples/petclinic/vet/Vets.java","line":38}]},
+  {"id":"p18","repo":"petclinic","query":"新建 Visit 对象时，默认的预约日期是怎么算的？","targets":[{"path":"src/main/java/org/springframework/samples/petclinic/owner/Visit.java","line":51}]},
+  {"id":"p19","repo":"petclinic","query":"主人和兽医共用的姓名字段最多能输入多少个字符？","targets":[{"path":"src/main/java/org/springframework/samples/petclinic/model/Person.java","line":32}]},
+  {"id":"p20","repo":"petclinic","query":"添加新宠物时，名字只有大小写不同也会被判重吗？检查和名字比较分别在哪？","multi":true,"targets":[{"path":"src/main/java/org/springframework/samples/petclinic/owner/PetController.java","line":111},{"path":"src/main/java/org/springframework/samples/petclinic/owner/Owner.java","line":150}]}
+]

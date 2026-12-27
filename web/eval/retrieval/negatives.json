@@ -1,0 +1,12 @@
+[
+  {"id":"xN01","repo":"xunzhi","query":"今天北京天气怎么样？","targets":[]},
+  {"id":"xN02","repo":"xunzhi","query":"收到支付宝回调时，项目在哪一步做签名校验？","targets":[]},
+  {"id":"xN03","repo":"xunzhi","query":"教材的向量是怎么写入 Milvus 的？","targets":[]},
+  {"id":"xN04","repo":"xunzhi","query":"分享课程到微信群用的是哪个微信接口？","targets":[]},
+  {"id":"eN01","repo":"express","query":"这个框架是如何自动续签 HTTPS 证书的？","targets":[]},
+  {"id":"eN02","repo":"express","query":"在哪里把失败的请求投递到 Kafka 死信队列？","targets":[]},
+  {"id":"eN03","repo":"express","query":"上海到杭州的高铁最早几点发车？","targets":[]},
+  {"id":"pN01","repo":"petclinic","query":"宠物住院期间每天的床位费用怎么算？","targets":[]},
+  {"id":"pN02","repo":"petclinic","query":"就诊结束后在哪里调用短信服务给宠物主人发账单？","targets":[]},
+  {"id":"pN03","repo":"petclinic","query":"用户如何用 GitHub 账号登录诊所系统？","targets":[]}
+]

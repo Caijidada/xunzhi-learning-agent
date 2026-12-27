@@ -1,0 +1,17 @@
+{
+  "xunzhi": {
+    "language": "Python",
+    "url": "https://github.com/Caijidada/xunzhi-learning-agent.git",
+    "commit": "9582e4237a2666a4d1d4d9eb62e2a0a6a25432a1"
+  },
+  "express": {
+    "language": "JavaScript",
+    "url": "https://github.com/expressjs/express.git",
+    "commit": "cd7d4397c398a3f3ecadeaf9ef6ac1377bd414c4"
+  },
+  "petclinic": {
+    "language": "Java",
+    "url": "https://github.com/spring-projects/spring-petclinic.git",
+    "commit": "3be767b4d6ebde5e331302c546d31a3e6884737c"
+  }
+}

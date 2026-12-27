@@ -3,6 +3,13 @@ from .domain import Lesson, AppError
 from .teaching_workflow import role_call, KnowledgePlan, Audit, investigate_sources
 from .pedagogy import LESSON_TASK, DISPLAY_CAPABILITIES
 
+AUDIT_TASK = (
+    '核对讲义与原文和本批 knowledge_plan。检查遗漏的重要概念、条件、代码以及无依据的主张。'
+    '逐项检查 goal，仅将讲义确实解释的目标原样抄录其 concept 到 covered_concepts，不能改名或只列章节名。'
+    '快速模式已筛选必要目标。所有给定目标均已覆盖且无其他问题时，passed=true 且 issues 为空。'
+    '否则 passed=false，在 issues 中列出具体可修复问题。'
+)
+
 
 async def build_lesson(service, job_id, course, unit, depth):
     ids=set(unit['source_ids'])
@@ -39,12 +46,12 @@ async def build_lesson(service, job_id, course, unit, depth):
                 context={'learner_preferences':preferences,'unit':unit['title'],'part':i+1,'parts':len(batches),'sources':batch,'knowledge_plan':[o for o in objectives if (depth=='full' or o['essential']) and set(o['source_ids']) & {c['id'] for c in batch}], 'depth':depth, 'previous_topics':[b.get('title','') for b in draft['blocks'][-10:]],'display_capabilities':DISPLAY_CAPABILITIES}
                 lesson,metrics=await role_call(service,job_id,'lesson',instruction,context,Lesson,f'讲授：第 {i+1}/{len(batches)} 部分')
                 audit_context={**context,'depth':depth,'lesson':lesson}
-                audit,_=await role_call(service,job_id,'reviewer','核对讲义与原文和知识目标。检查遗漏的重要概念、条件、代码以及无依据的主张。快速模式可省略非必要细节。通过时 passed=true 且 issues 为空；不通过列出具体可修复问题。',audit_context,Audit,'正在审校知识覆盖与引用')
+                audit,_=await role_call(service,job_id,'reviewer',AUDIT_TASK,audit_context,Audit,'正在审校知识覆盖与引用')
                 if not audit['passed'] or audit['issues']:
                     verified=await investigate_sources(service,job_id,course,unit,batch)
                     context={**context,'sources':verified}
                     lesson,metrics=await role_call(service,job_id,'lesson',instruction+' 根据审校问题修正讲义。', {**context,'previous_lesson':lesson,'issues':audit['issues']},Lesson,'正在修正讲义')
-                    audit,_=await role_call(service,job_id,'reviewer','复核修正后的讲义，检查知识目标、事实、代码和引用。仍有问题则不通过。',{**context,'lesson':lesson},Audit,'正在复核讲义')
+                    audit,_=await role_call(service,job_id,'reviewer','复核修正后的讲义。'+AUDIT_TASK,{**context,'lesson':lesson},Audit,'正在复核讲义')
                     if not audit['passed'] or audit['issues']:
                         raise AppError('讲义审校仍发现问题，草稿已保留，可重试或调整模型', 'QUALITY_REVIEW_FAILED',502)
                 draft.setdefault('audits',[]).append(audit)

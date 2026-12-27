@@ -3,15 +3,21 @@ import asyncio
 import hashlib
 import json
 import time
-from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict
 from .domain import AppError
 from .model_routing import freeze
 from .provider import ModelGateway
 from .usage import run_identity
 
+
+# Bump when saved drafts or role outputs can no longer be safely resumed.
+# The previous release (9582e42) used a source hash for this same draft format.
+WORKFLOW_VERSION = "lesson-v1"
+_LEGACY_VERSIONS = {"29022fb7530c2d58d7f217bf0e85eddb319e278392ce2be481a0b74d7a654cb3": "lesson-v1"}
+
+
 class Objective(BaseModel):
-    model_config = ConfigDict(extra='forbid')
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
     concept: str = Field(min_length=1,max_length=200)
     goal: str = Field(min_length=1,max_length=500)
     source_ids: list[str] = Field(min_length=1,max_length=12)
@@ -25,17 +31,30 @@ class Audit(BaseModel):
     model_config = ConfigDict(extra='forbid')
     passed: bool
     issues: list[str] = Field(default_factory=list,max_length=12)
-    covered_concepts: list[str] = Field(default_factory=list,max_length=30)
+    # One four-chunk teaching batch can intersect two six-chunk planning batches.
+    covered_concepts: list[str] = Field(default_factory=list,max_length=32)
+
+
+def check_coverage(audit, objectives):
+    """Even a positive verdict must account for each objective in this batch."""
+    covered = {name.strip() for name in audit['covered_concepts']}
+    missing = list(dict.fromkeys(o['concept'] for o in objectives if o['concept'] not in covered))
+    if missing:
+        audit['passed'] = False
+        issue = '尚未核实讲义覆盖下列知识目标，请逐项补充或核查：' + '、'.join(missing)
+        if len(audit['issues']) == 12:
+            audit['issues'][-1] += '。' + issue
+        else:
+            audit['issues'].append(issue)
+
 
 async def role_call(service, job_id, role, instruction, context, schema, label):
-    from .provider import SYSTEM
-    from .pedagogy import LESSON_TASK
-    version = hashlib.sha256((SYSTEM + LESSON_TASK + Path(__file__).read_text()).encode()).hexdigest()
     version_key = job_id + ':workflow-version'
     previous = service.store.generation(version_key)
-    if previous and previous['version'] != version:
+    if previous and _LEGACY_VERSIONS.get(previous['version'], previous['version']) != WORKFLOW_VERSION:
         raise AppError('教学流程版本已更新，旧任务不能混合续做；请开始新生成任务','WORKFLOW_VERSION_CHANGED',409)
-    if not previous: service.store.save_generation(version_key,{'version':version})
+    if not previous or previous['version'] != WORKFLOW_VERSION:
+        service.store.save_generation(version_key,{'version':WORKFLOW_VERSION})
     identity = hashlib.sha256(json.dumps([role,instruction,context,schema.model_json_schema()],sort_keys=True,ensure_ascii=False).encode()).hexdigest()
     artifact_id = job_id + ':' + identity
     cached = service.store.generation(artifact_id)
@@ -61,6 +80,8 @@ async def role_call(service, job_id, role, instruction, context, schema, label):
             allowed = {s['id'] for s in context['sources']}
             if any(not set(o['source_ids']).issubset(allowed) for o in value['objectives']):
                 raise AppError('知识计划引用了不存在的原文','OUTPUT_INVALID',502)
+        if schema is Audit:
+            check_coverage(value, context['knowledge_plan'])
         if schema is not Audit or (value['passed'] and not value['issues']):
             service.store.save_generation(artifact_id,{'value':value,'metrics':metrics})
         status='completed'

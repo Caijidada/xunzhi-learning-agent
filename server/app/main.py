@@ -10,6 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, FileResponse, PlainTextResponse
 from .data_management import export_course, backup, delete_course, restore
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .config import Settings, ROOT
 from .model_routing import role_settings
 from .model_settings import ModelSettings, ModelConfig, ROLES
@@ -60,6 +61,9 @@ def create_app(settings=None, gateway=None):
             if parsed.hostname not in {'localhost','127.0.0.1','::1'}:
                 return JSONResponse(status_code=403,content={'error':{'code':'ORIGIN_DENIED','message':'本机服务不接受外部网页发起的写入请求'}})
         return await call_next(request)
+
+    # Validate the Host on reads too, before checking the Origin of writes.
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]"], www_redirect=False)
 
     @app.exception_handler(AppError)
     async def handle_error(request, exc):

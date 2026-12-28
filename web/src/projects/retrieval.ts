@@ -88,7 +88,7 @@ function declarations(text: string) {
 }
 
 function fileKind(path:string) {
-  if (/(?:^|\/)(?:test[s]?|__tests__|e2e|specs?|examples?|fixtures?|mocks?|demo)(?:\/|$)|(?:^|\/)test_|(?:\.test|\.spec|_test|Test|Tests|(?:^|\/)demo)\.[^.]+$/i.test(path)) return 'test'
+  if (/(?:^|\/)(?:test[s]?|__tests__|e2e|specs?|examples?|fixtures?|mocks?|demo)(?:\/|$)|(?:^|\/)test_|(?:\.test|\.spec|_test|(?:^|\/)demo)\.[^.]+$/i.test(path) || /Tests?\.[^.]+$/.test(path)) return 'test'
   if (/\.(?:mdx?|rst)$|(?:^|\/)(?:readme|docs)(?:\/|\.|$)/i.test(path)) return 'docs'
   return 'code'
 }
@@ -275,7 +275,7 @@ export function createIndex(files: ProjectFile[]) {
       if (!direct && !anchorHit && hints.length < 3) {
         if (support === 0 && aliases === 0) return []
         if (chinese.length > 5 && support / chinese.length < .3 && aliases < 3) return []
-        if (support < 2 && !aliases && chinese.length > 2) return []
+        if (support < 2 && aliases < 2 && chinese.length > 2) return []
       }
     }
     ranked.sort((a, b) => b.score - a.score)
@@ -295,5 +295,32 @@ export function createIndex(files: ProjectFile[]) {
     }
     return collect(hits, selection)
   }
-  return { overview, search }
+  // Resolve model-selected tools against already scanned spans and static edges only.
+  function lookup(action:'search'|'definition'|'callers', query:string, edges:import('./flowTrace').FlowEdge[]) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(query)) return []
+    if (action === 'search') return search(query)
+    const key = query.toLowerCase()
+    if (action === 'definition') return collect(chunks.filter(c=>c.definitions.has(key))
+      .sort((a,b)=>Number(b.kind==='code')-Number(a.kind==='code')).map(c=>c.excerpt))
+    if (action !== 'callers') return []
+    const matches = new Set<Excerpt>()
+    const sites = new Map<string,Set<number>>()
+    for (const edge of edges) {
+      if (edge.kind === 'import' || edge.kind === 'link') continue
+      const line = byPath.get(edge.to.path)?.[edge.to.start-1] ?? ''
+      const callee = edge.kind === 'http' ? '' : edge.label.match(/([\w$]+)(?:\(\))?$/)?.[1]
+      const declared = line.match(/\b(?:function|def|const|let|var)\s+([\w$]+)/)?.[1] ??
+        line.match(/\b([\w$]+)\s*\([^()]*\)\s*(?:throws [\w., ]+)?\s*\{/)?.[1]
+      if (callee?.toLowerCase() !== key && declared?.toLowerCase() !== key) continue
+      if (!sites.has(edge.from.path)) sites.set(edge.from.path,new Set())
+      sites.get(edge.from.path)!.add(edge.from.start)
+    }
+    for (const {excerpt} of chunks) {
+      const lines = sites.get(excerpt.path)
+      if (!lines) continue
+      for (let i=excerpt.start;i<=excerpt.end;i++) if (lines.has(i)) matches.add(excerpt)
+    }
+    return collect([...matches])
+  }
+  return { overview, search, lookup }
 }

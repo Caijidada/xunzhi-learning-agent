@@ -144,3 +144,9 @@ progress{width:100%;accent-color:var(--green)}
 @container reader (max-width:555px){.project-tools button{flex-direction:column;font-size:12px;gap:5px}.source-foot{flex-wrap:wrap;padding:7px 10px}}
 @container reader (max-width:365px){.project-tools button{font-size:11px}.source-foot{font-size:11px}.source-foot button{font-size:11px}}
 @media (prefers-reduced-motion:reduce){.project-tools:before{transition:none}}
+.research-option{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 8px;font-size:13px;color:var(--green);cursor:pointer}
+.research-option input{accent-color:var(--green);margin:0}
+.research-option small{font-size:11px;color:#627567}
+.research-note,.research-trace{font-size:12px;line-height:1.65;color:#4e6c56;margin:0 0 10px;overflow-wrap:anywhere}
+.research-trace summary{cursor:pointer}
+.research-trace p{font-size:12px;margin:5px 0}

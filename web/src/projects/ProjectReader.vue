@@ -16,7 +16,7 @@ import ProjectInterview from './ProjectInterview.vue'
 import type { Card } from './interview'
 
 const emit = defineEmits<{settings:[]}>()
-const {path,snapshot,guide,links,flows,models,overview,summary,selected,flowTarget,question,turns,hits,progress,error,pending,
+const {path,deep,phase,snapshot,guide,links,flows,models,overview,summary,selected,flowTarget,question,turns,hits,progress,error,pending,
   canAsk,localOnly,history,searching,selectionError,autoGuide,scan,close,send,abort,generate,loadModels} = useProject()
 const input = ref<HTMLInputElement>()
 const pane = ref<InstanceType<typeof SourcePane>>()
@@ -312,8 +312,14 @@ function keydown(e:KeyboardEvent) {
                 <button v-if="turn.focus" class="old-selection" @click="jump(turn.focus)">{{turn.focus.path}} · L{{turn.focus.start}}–{{turn.focus.end}}</button>
                 {{turn.question}}
               </div>
+              <details v-if="turn.trace" class="research-trace">
+                <summary>查找过程 · {{turn.sources.length}} 段源码</summary>
+                <p v-for="(line,j) in turn.trace" :key="j">{{line}}</p>
+                <SourcePreview :sources="turn.sources"/>
+              </details>
               <ProjectExplanation v-if="turn.response" :response="turn.response" :sources="turn.sources" @jump="jump"/>
               <p v-else-if="!turn.sources.length" class="waiting">没有找到相关源码。试试方法名、业务术语，或选中几行代码再问。</p>
+              <p v-else-if="turn.insufficient" class="waiting">现有源码不足以核实答案。可以查看查找过程，或选中更具体的调用位置再问。</p>
               <div v-else class="matches"><h3>相关源码 · 本地检索</h3>
                 <button v-for="hit in turn.sources" :key="hit.id" @click="jump(hit)">
                   <b>{{hit.path}} · L{{hit.start}}–{{hit.end}}</b>
@@ -321,16 +327,21 @@ function keydown(e:KeyboardEvent) {
                 </button>
               </div>
             </article>
-            <p class="waiting" v-if="pending"><LoaderCircle class="spin" :size="15"/> {{pending==='ask'?'正在对照代码回答':'正在生成导读'}} <button class="text-btn" @click="abort">停止等待</button></p>
+            <p class="waiting" v-if="pending"><LoaderCircle class="spin" :size="15"/> {{pending==='ask'?(phase||'正在对照代码回答'):'正在生成导读'}} <button class="text-btn" @click="abort">停止等待</button></p>
           </div>
           <form class="ask" @submit.prevent="send()">
+            <label v-if="canAsk" class="research-option">
+              <input type="checkbox" v-model="deep" aria-label="深入查找" :disabled="!!pending"/>
+              深入查找 <small>最多 5 轮 · 多次调用模型</small>
+            </label>
+            <p v-if="canAsk && deep" class="research-note">先发送问题改写检索词，再按需自动发送相关源码和最近 4 轮对话。累计最多 12 段，回答后逐条核对引用。</p>
             <div v-if="selected" class="anchor-chip"><FileCode2 :size="14"/>
               <span :title="selected.path">{{basename(selected.path)}} · L{{selected.start}}–{{selected.end}}</span>
               <button type="button" aria-label="清除代码选区" @click="pane?.clear()"><X :size="14"/></button>
             </div>
             <div v-if="selectionError" class="input-error" role="alert">{{selectionError}}</div>
             <details v-else ref="preview" class="context">
-              <summary>{{searching?'正在检索…':canAsk?'查看将发送的 '+hits.length+' 段代码和 '+history.length+' 轮对话':'预览 '+hits.length+' 段本地代码'}}</summary>
+              <summary>{{searching?'正在检索…':canAsk && deep?'预览本地初筛，实际片段可能变化':canAsk?'查看将发送的 '+hits.length+' 段代码和 '+history.length+' 轮对话':'预览 '+hits.length+' 段本地代码'}}</summary>
               <SourcePreview :sources="hits" :history="canAsk?history:[]" :prompt="canAsk?question:''"/>
             </details>
             <div class="editor">

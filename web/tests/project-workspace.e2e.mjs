@@ -198,6 +198,80 @@ try {
   await click('确认复制并开启记忆')
   assert.equal(await at('.memory article .jump').first().isDisabled(),true)
   console.log('real folder, scroll position and changed-file jump guard OK')
+
+  await demo()
+  const previousCalls = calls.length
+  await click('只检索')
+  await page.getByLabel('项目问题').fill('今天北京天气怎么样？')
+  await click('检索')
+  await at('.answers .turn').filter({hasText:'没有找到相关源码'}).waitFor()
+  assert.equal(calls.length, previousCalls)
+  await click('切换 AI 问答')
+  console.log('local no-match question sends no HTTP request to project endpoints OK')
+
+  // Only the front end contains the rewritten identifier. The second search has
+  // to discover the route handler, and neither request needs the unrelated file.
+  await click('关闭项目')
+  const researchDir = join(directory, 'research')
+  const frontend = [
+    'export function borrowBook() {', "  return fetch('/allocateCopy', {method: 'POST'})", '}',
+    '', 'export function checkout() {', '  return borrowBook()', '}',
+  ].join('\n')
+  const backend = [
+    'from fastapi import FastAPI', 'app = FastAPI()', '',
+    '@app.post("/allocateCopy")', 'def allocateCopy():', '    return {"ok": True}',
+  ].join('\n')
+  await mkdir(join(researchDir,'web'),{recursive:true})
+  await mkdir(join(researchDir,'server'))
+  await writeFile(join(researchDir,'web/api.ts'), frontend)
+  await writeFile(join(researchDir,'server/main.py'), backend)
+  await writeFile(join(researchDir,'unrelated.py'), 'private_note = "MUST_REMAIN_LOCAL"')
+  const requests = []
+  page.on('request', req => {
+    if (req.url().includes('/api/projects/')) requests.push(new URL(req.url()).pathname)
+  })
+  await input.setInputFiles(researchDir)
+  await at('.starts button').first().waitFor()
+  await page.getByRole('checkbox',{name:'深入查找',exact:true}).check()
+  const question = '谁调用了借书方法？'
+  await page.getByLabel('项目问题').fill(question)
+  const audited = page.waitForResponse(res => res.url().endsWith('/api/projects/research') &&
+    res.request().postDataJSON().round === 2)
+  await click('发送')
+  const secondResponse = await audited
+  assert.equal(secondResponse.status(),200)
+  const result = await secondResponse.json()
+  assert.equal(result.action,'answer')
+  assert.deepEqual(result.claims,[
+    {index:0,verdict:'supported',source_id:'s1',quote:'return borrowBook()'},
+    {index:1,verdict:'supported',source_id:'s2',quote:'@app.post("/allocateCopy")'},
+  ])
+  await text('借书方法的调用方').waitFor()
+  assert.deepEqual(requests,['/api/projects/rewrite','/api/projects/research','/api/projects/research'])
+  const [rewrite,first,second] = calls.slice(previousCalls)
+  assert.ok(rewrite.run)
+  assert.deepEqual(rewrite, {run:rewrite.run,question})
+  for (const round of [first,second]) {
+    assert.equal(round.run, rewrite.run)
+    assert.equal(round.question, question)
+    assert.deepEqual(round.history, [])
+    assert.doesNotMatch(JSON.stringify(round), /unrelated\.py|MUST_REMAIN_LOCAL/)
+  }
+  assert.equal(first.round, 1)
+  assert.deepEqual(first.trail, [])
+  assert.deepEqual(first.sources, [{id:'s1',path:'web/api.ts',start:1,end:7,text:frontend}])
+  assert.equal(second.round, 2)
+  assert.deepEqual(second.trail, [{action:'search',query:'allocateCopy',added:1}])
+  assert.deepEqual(second.sources, [...first.sources,{id:'s2',path:'server/main.py',start:1,end:6,text:backend}])
+  const refs = at('.answers .refs button')
+  assert.equal(await refs.count(),2)
+  await refs.filter({hasText:'server/main.py'}).click()
+  assert.equal(await at('.source-head strong').innerText(),'server/main.py')
+  await text('main.py · L1–6').first().waitFor()
+  await refs.filter({hasText:'web/api.ts'}).click()
+  assert.equal(await at('.source-head strong').innerText(),'web/api.ts')
+  await text('api.ts · L1–7').first().waitFor()
+  console.log('question-only rewrite, second search, stable evidence, automatic citation audit and jumps OK')
   assert.deepEqual(errors,[])
 } catch(e) {
   await capture('failure')

@@ -74,7 +74,7 @@ function formatTime(t:number){return new Date(t*1000).toLocaleString('zh-CN',{mo
       <div class="top-actions"><button class="button subtle small" @click="showUpload=true" :disabled="busy"><Plus :size="16"/> 导入资料</button><button class="icon-btn settings-button" @click="showSettings=true" aria-label="模型设置"><Settings2 :size="19"/></button><span class="avatar">我</span></div>
     </header>
 
-    <div v-if="!loading && health.api_revision!=='learning-workflows-v4'" class="error-banner" role="alert">页面已更新，但后台服务仍是旧版本。请停止原项目进程，再运行 .venv/bin/python scripts/dev.py，然后刷新页面。</div>
+    <div v-if="!loading && health.api_revision!=='learning-workflows-v5'" class="error-banner" role="alert">页面已更新，但后台服务仍是旧版本。请停止原项目进程，再运行 .venv/bin/python scripts/dev.py，然后刷新页面。</div>
     <div v-if="error" class="error-banner" role="alert"><CircleHelp :size="17"/><span>{{error}}</span><button class="icon-btn" @click="error=''" aria-label="关闭提示"><X :size="16"/></button></div>
     <div v-if="stoppedNotice" role="status" class="stop-notice">{{stoppedNotice}}</div>
     <div v-if="!(job?.status==='cancelled' && ['prepare','regenerate'].includes(job.kind)) && !(reviewWait && reviewWait.id===job?.id && view==='learn') && job && job.status!=='completed'" class="job-banner" :role="job.status==='failed'?'alert':'status'" :class="{'job-error':['failed','interrupted'].includes(job.status)}"><LoaderCircle v-if="busy" :size="15" class="spin"/><span>{{job.error?.message || job.message || '正在准备…'}}</span><button v-if="busy" class="text-btn" @click="cancel">停止</button><button v-else-if="['failed','interrupted','cancelled'].includes(job.status)" class="text-btn" @click="retry"><RotateCcw :size="13"/>继续尝试</button></div>

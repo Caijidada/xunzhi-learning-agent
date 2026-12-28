@@ -12,6 +12,24 @@ class FixtureGateway:
     async def generate(self,instruction,context,schema):
         await asyncio.sleep(.3)
         ids=[s['id'] for s in context.get('sources',[])][:1]
+        if schema.__name__ == 'SearchTerms':
+            return {'terms': ['borrowBook', 'borrow', 'book'], 'anchors': []}, {}
+        if schema.__name__ == 'ResearchDecision':
+            if context['round'] == 1:
+                return {'action': 'search', 'query': 'allocateCopy', 'blocks': []}, {}
+            sources = {s['path']: s['id'] for s in context['sources']}
+            return {'action': 'answer', 'blocks': [
+                {'title': '借书方法的调用方', 'body': 'checkout 调用 borrowBook。', 'source_ids': [sources['web/api.ts']]},
+                {'title': '后端接收请求', 'body': '服务端注册了 /allocateCopy 的 POST 路由。', 'source_ids': [sources['server/main.py']]},
+            ]}, {}
+        if schema.__name__ == 'SupportAudit':
+            sources = {s['id']: s['text'] for s in context['sources']}
+            claims = []
+            for index, block in enumerate(context['blocks']):
+                ref = block['source_ids'][0]
+                quote = next(q for q in ('return borrowBook()', '@app.post("/allocateCopy")') if q in sources[ref])
+                claims.append({'index': index, 'verdict': 'supported', 'source_id': ref, 'quote': quote})
+            return {'claims': claims}, {}
         if schema.__name__ in {'InterviewQuestion', 'InterviewAssessment'}:
             refs = [context.get('focus_id') or ids[0]]
             if schema.__name__ == 'InterviewQuestion':

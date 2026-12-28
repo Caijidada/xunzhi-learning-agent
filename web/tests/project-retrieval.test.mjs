@@ -149,3 +149,9 @@ test('model terms bridge vocabulary gaps without overriding exact selections or 
   const focus = {path:'worker.py',start:2,end:2}
   assert.equal(ask({terms:[],anchors:[]},focus)[0].text,'queue = Queue()')
 })
+
+test('a broad payment keyword alone cannot establish a particular integration',()=>{
+  const index = createIndex([{path:'shop.ts', text:'// 支付\nexport const payment = cash()'}])
+  assert.deepEqual(index.search('支付宝验签'),[])
+  assert.equal(index.search('支付')[0].path,'shop.ts')
+})

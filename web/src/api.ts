@@ -5,7 +5,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   const body = await response.json().catch(() => null)
   if (!response.ok) {
     const message = body?.error?.message || (response.status === 422 ? '输入内容不符合要求，请检查后重试。' : '请求失败，请确认本地服务仍在运行。')
-    throw new Error(message)
+    throw Object.assign(new Error(message), {code:body?.error?.code})
   }
   return body as T
 }

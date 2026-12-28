@@ -5,7 +5,7 @@ import { api } from '../api'
 import SourcePreview from './SourcePreview.vue'
 import type { Anchor, ProjectFile, Snippet } from './retrieval'
 import { anchorOf, fileExcerpts, levels, localChecklist, localQuestion, practiceSources, replayInfo,
-  references, selfReview, summary, type Attempt, type Card, type Challenge, type Difficulty,
+  references, scoreParts, selfReview, summary, type Attempt, type Card, type Challenge, type Difficulty,
   type Practice, type Review, type Scope } from './interview'
 
 const props = defineProps<{
@@ -35,6 +35,7 @@ const discard = ref(false)
 const replayRequest = shallowRef<Card>()
 const canUseModel = computed(() => !!props.model?.configured && !props.localOnly)
 const stats = computed(() => summary(attempts.value))
+const breakdown = computed(() => card.value?.ai && feedback.value ? scoreParts(feedback.value) : [])
 const file = computed(() => props.file?.path === props.path ? fileExcerpts(props.file) : [])
 const scopes = computed(() => [
   {id:'project',label:'整个项目',disabled:false},
@@ -97,9 +98,10 @@ function finish(result:Review) {
   feedback.value = result
   checking.value = discard.value = false
   attempts.value = [...attempts.value, {card:current,answer:savedAnswer,review:result}]
+  const scores = breakdown.value.map(part => part.label+' '+part.value+'/'+part.max).join(' · ')
   emit('practice',{ question:current.question, answer:savedAnswer, score:result.score,
     anchor:anchorOf(current.sources[0]), replay:replayInfo(current),
-    feedback:(current.ai ? 'AI 点评 · ' : '')+result.feedback+'\n'+result.points.join('\n')+
+    feedback:(current.ai ? 'AI 点评 · ' : '')+(scores ? scores+'\n' : '')+result.feedback+'\n'+result.points.join('\n')+
       (result.follow_up ? '\n追问 · '+result.follow_up : '') })
   nextTick(() => { if (scroll.value) scroll.value.scrollTop = 0 })
 }
@@ -235,6 +237,12 @@ function address(item:Anchor) {
               <h3>{{card.ai?'AI 点评':'自评结果'}}</h3>
               <span class="score">{{feedback.score}} <small>/ 100</small></span>
             </div>
+            <dl v-if="breakdown.length" class="breakdown" aria-label="分项得分">
+              <div v-for="part in breakdown" :key="part.label" :style="{'--fill':part.value / part.max * 100 + '%'}">
+                <dt>{{part.label}}</dt>
+                <dd>{{part.value}} <small>/ {{part.max}}</small></dd>
+              </div>
+            </dl>
             <p>{{feedback.feedback}}</p>
             <h3>{{card.ai?'参考要点':'对照清单'}}</h3>
             <ul><li v-for="(point,i) in feedback.points" :key="i">{{point}}</li></ul>

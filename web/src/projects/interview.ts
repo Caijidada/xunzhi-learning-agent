@@ -3,12 +3,27 @@ import type { Anchor, ProjectFile, Snippet } from './retrieval'
 export type Difficulty = 'basic' | 'advanced' | 'design'
 export type Scope = 'project' | 'file' | 'selection'
 export type Challenge = { question:string; source_ids:string[] }
-export type Review = { score:number; feedback:string; points:string[]; follow_up:string; source_ids:string[] }
+export type Review = {
+  score:number; feedback:string; points:string[]; follow_up:string; source_ids:string[]
+  accuracy?:number; evidence?:number; reasoning?:number
+}
 export type Card = Challenge & { sources:Snippet[]; ai:boolean; difficulty:Difficulty; follow?:boolean }
 export type Attempt = { card:Card; answer:string; review:Review }
 export type Practice = {
   question:string; answer:string; feedback:string; score:number; anchor:Anchor
   replay?: { ai:boolean; difficulty:Difficulty; anchors:Anchor[]; cited:number[] }
+}
+
+// Local self-reviews and older AI reviews have only a total. Never infer their breakdown.
+export function scoreParts(review:Review) {
+  const parts = [
+    { label:'事实准确性', value:review.accuracy, max:50 },
+    { label:'代码依据', value:review.evidence, max:30 },
+    { label:'推理与表达', value:review.reasoning, max:20 },
+  ]
+  const valid = parts.filter((part):part is typeof part & { value:number } =>
+    typeof part.value==='number' && Number.isInteger(part.value) && part.value>=0 && part.value<=part.max)
+  return valid.length===parts.length && valid.reduce((sum,part)=>sum+part.value,0)===review.score ? valid : []
 }
 
 export function replayInfo(card:Card):Practice['replay'] {

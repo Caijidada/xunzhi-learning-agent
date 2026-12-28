@@ -14,7 +14,7 @@ from server.app.usage import run_identity
 URL = "/api/projects/interview"
 QUESTION = {"question": "传入未知编号时，borrow_book 函数如何处理库存？", "source_ids": ["s2"]}
 REVIEW = {
-    "score": 75, "feedback": "返回值正确，补充提前返回的条件会更清楚。",
+    "accuracy": 40, "evidence": 20, "reasoning": 15, "feedback": "返回值正确，补充提前返回的条件会更清楚。",
     "points": ["库存不足时会提前返回。", "后面的扣减分支不会执行。"],
     "source_ids": ["s2", "s1"], "follow_up": "如何测试 borrow_book 的库存边界？",
 }
@@ -53,12 +53,13 @@ def fake(tmp_path):
 def test_ask_then_review_sends_only_current_round_and_uses_tutor(fake):
     client, gateway = fake
     assert client.post(URL, json=sample()).json() == QUESTION
-    assert client.post(URL, json=sample("review")).json() == REVIEW
+    assert client.post(URL, json=sample("review")).json() == {**REVIEW, "score": 75}
     first, second = gateway.calls
     assert first[0][1] == second[0][1] == "tutor"
     assert first[0][0] != second[0][0]
     assert first[1] == sample() and second[1] == sample("review")
-    assert first[2].__name__ == "InterviewQuestion" and second[2].__name__ == "InterviewReview"
+    assert first[2].__name__ == "InterviewQuestion" and second[2].__name__ == "InterviewAssessment"
+    assert "score" not in second[2].model_fields
     assert set(first[2].model_fields) == {"question", "source_ids"}
 
 
@@ -101,6 +102,13 @@ def test_rejects_secrets_everywhere_before_calling_provider(fake):
     ("review", {**REVIEW, "source_ids": ["s1"]}),
     ("review", {**REVIEW, "score": True}),
     ("review", {**REVIEW, "score": 101}),
+    ("review", {**REVIEW, "score": 75}),
+    ("review", {**REVIEW, "accuracy": True}),
+    ("review", {**REVIEW, "accuracy": 51}),
+    ("review", {**REVIEW, "evidence": 31}),
+    ("review", {**REVIEW, "reasoning": 21}),
+    ("review", {**REVIEW, "reasoning": -1}),
+    ("review", {k: v for k, v in REVIEW.items() if k != "evidence"}),
     ("review", {**REVIEW, "points": ["", "第二项"]}),
     ("review", {**REVIEW, "follow_up": QUESTION["question"]}),
 ])
@@ -110,6 +118,13 @@ def test_rejects_invalid_score_source_or_leaked_answer(fake, mode, reply):
     response = client.post(URL, json=sample(mode))
     assert response.status_code == 502 and response.json()["error"]["code"] == "OUTPUT_INVALID"
     assert "售罄" not in response.text
+
+
+@pytest.mark.parametrize("accuracy,evidence,reasoning,total", [(0, 0, 0, 0), (50, 30, 20, 100), (27, 13, 1, 41)])
+def test_review_total_is_computed_from_bounded_subscores(fake, accuracy, evidence, reasoning, total):
+    client, gateway = fake
+    gateway.reply = {**REVIEW, "accuracy": accuracy, "evidence": evidence, "reasoning": reasoning}
+    assert client.post(URL, json=sample("review")).json() == {**gateway.reply, "score": total}
 
 
 def test_interview_records_only_usage(tmp_path, monkeypatch):
@@ -129,7 +144,7 @@ def test_interview_records_only_usage(tmp_path, monkeypatch):
                   "base_url": "https://test.invalid/v1"}
         assert client.put("/api/model-settings/tutor", json=config).is_success
         response = client.post(URL, json=sample("review"))
-        assert response.json() == REVIEW
+        assert response.json() == {**REVIEW, "score": 75}
         rows = client.get("/api/usage-ledger").json()["requests"]
         assert len(rows) == 1 and rows[0]["role"] == "tutor"
         with app.state.store.connection() as db:

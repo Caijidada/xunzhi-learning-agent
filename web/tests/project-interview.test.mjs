@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { anchorOf, fileExcerpts, levels, localChecklist, localQuestion, practiceSources,
-  references, selfReview, summary } from '../src/projects/interview.ts'
+  references, scoreParts, selfReview, summary } from '../src/projects/interview.ts'
 
 const book = {path:'server/service.py',text:[
   'def borrow_book(book_id):','    count = inventory.get(book_id, 0)','    if count == 0:',
@@ -9,6 +9,20 @@ const book = {path:'server/service.py',text:[
 ].join('\n')}
 const src = fileExcerpts(book)[0]
 const card = {...localQuestion(src,'advanced'),difficulty:'advanced',sources:[src],ai:false}
+
+test('AI scores show their correct weights, preserving zeroes and omitting unavailable breakdowns', () => {
+  const review = {accuracy:47,evidence:0,reasoning:19,score:66}
+  assert.deepEqual(scoreParts(review),[
+    {label:'事实准确性',value:47,max:50},
+    {label:'代码依据',value:0,max:30},
+    {label:'推理与表达',value:19,max:20},
+  ])
+  assert.deepEqual(scoreParts(selfReview(card,[0,1])),[])
+  assert.deepEqual(scoreParts({score:66}),[])
+  assert.deepEqual(scoreParts({...review,evidence:undefined}),[])
+  assert.deepEqual(scoreParts({...review,reasoning:21,score:68}),[])
+  assert.deepEqual(scoreParts({...review,score:100}),[])
+})
 
 test('local interview is grounded in the actual definition and lines, without a supplied answer', () => {
   assert.match(card.question,/borrow_book/)

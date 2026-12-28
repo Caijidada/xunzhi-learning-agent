@@ -12,11 +12,11 @@ class FixtureGateway:
     async def generate(self,instruction,context,schema):
         await asyncio.sleep(.3)
         ids=[s['id'] for s in context.get('sources',[])][:1]
-        if schema.__name__ in {'InterviewQuestion', 'InterviewReview'}:
+        if schema.__name__ in {'InterviewQuestion', 'InterviewAssessment'}:
             refs = [context.get('focus_id') or ids[0]]
             if schema.__name__ == 'InterviewQuestion':
                 return {'question': '【模拟面试】选中代码会在什么条件下提前返回？', 'source_ids': refs}, {}
-            return {'score': 75, 'feedback': '这是隔离测试的合成点评，请对照源码确认分支。',
+            return {'accuracy': 40, 'evidence': 20, 'reasoning': 15, 'feedback': '这是隔离测试的合成点评，请对照源码确认分支。',
                     'points': ['检查输入值', '核对提前返回的位置'],
                     'follow_up': '【模拟追问】如何用测试覆盖两个不同的分支？', 'source_ids': refs}, {}
         if schema.__name__ == 'ProjectAnswer':

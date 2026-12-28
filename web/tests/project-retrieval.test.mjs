@@ -125,3 +125,27 @@ test('ranking favors a rare term and keeps method boundaries and exact line offs
   assert.equal(hits[0].path,'app/ledger.js')
   assert.equal(hits[0].start,33)
 })
+
+test('unrelated text never falls back to an overview or the open file', () => {
+  const index = createIndex([
+    {path:'README.md', text:'This example calls an external weather API.'},
+    {path:'app/main.py',text:'def issue_request():\n    return queue.pop()'},
+    {path:'test/test_service.py',text:'def test_topic(): pass'},
+  ])
+  assert.deepEqual(index.search('今天北京天气怎么样？'), [])
+  assert.deepEqual(index.search('请问电子签章的时间戳在哪里？',undefined,'app/main.py'), [])
+  assert.deepEqual(index.search('负责转发到 MissingBroker 的请求在哪？'), [])
+  assert.ok(index.search('这个项目从哪里启动？').length)
+  assert.ok(index.search('这个文件做什么？',undefined,'app/main.py').length)
+})
+
+test('model terms bridge vocabulary gaps without overriding exact selections or missing products', () => {
+  const index = createIndex([{path:'worker.py', text:'limit = Semaphore(2)\nqueue = Queue()'}])
+  const terms = {terms:['semaphore','queue','limit'],anchors:[]}
+  const ask = (hint,focus)=>index.search('同一时间能处理多少条消息？',focus,undefined,undefined,hint)
+  assert.equal(ask(terms)[0].path,'worker.py')
+  assert.deepEqual(ask({terms:[],anchors:[]}),[])
+  assert.deepEqual(ask({...terms,anchors:['missingbroker']}),[])
+  const focus = {path:'worker.py',start:2,end:2}
+  assert.equal(ask({terms:[],anchors:[]},focus)[0].text,'queue = Queue()')
+})

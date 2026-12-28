@@ -1,6 +1,7 @@
 /** Line-addressable, read-only project context. No source leaves the browser here. */
 export type ProjectFile = { path: string; text: string }
 export type Anchor = { path: string; start: number; end: number }
+export type SearchTerms = { terms: string[]; anchors: string[] }
 export type Snippet = Anchor & { id: string; text: string }
 
 const MAX_LENGTH = 4000
@@ -29,7 +30,7 @@ function terms(text: string, split = true) {
 
 // Chinese comments have no space delimiters. Ignore question boilerplate.
 function pairs(text: string) {
-  const normalized = text.replace(/怎么|什么|哪里|如何|是否|为什么|这个|哪个|哪些|项目|代码|会不会|请问|还是|可以|怎样|负责|实现|时候|在哪|为什么|一下|这里|需要|告诉我|的是|里的/g, ' ')
+  const normalized = text.replace(/怎么|什么|哪里|如何|是否|为什么|这个|哪个|哪些|项目|代码|会不会|请问|还是|可以|怎样|负责|实现|时候|在哪|一下|这里|需要|告诉我|的是|里的/g, ' ')
   return Array.from(normalized.matchAll(/(?=([\u3400-\u9fff]{2}))/g), m=>m[1])
 }
 
@@ -87,7 +88,7 @@ function declarations(text: string) {
 }
 
 function fileKind(path:string) {
-  if (/(?:^|\/)(?:test[s]?|__tests__|e2e|specs?|examples?|fixtures?|mocks?)(?:\/|$)|(?:^|\/)test_|(?:\.test|\.spec|_test|Test|Tests)\.[^.]+$/i.test(path)) return 'test'
+  if (/(?:^|\/)(?:test[s]?|__tests__|e2e|specs?|examples?|fixtures?|mocks?|demo)(?:\/|$)|(?:^|\/)test_|(?:\.test|\.spec|_test|Test|Tests|(?:^|\/)demo)\.[^.]+$/i.test(path)) return 'test'
   if (/\.(?:mdx?|rst)$|(?:^|\/)(?:readme|docs)(?:\/|\.|$)/i.test(path)) return 'docs'
   return 'code'
 }
@@ -168,6 +169,16 @@ export function createIndex(files: ProjectFile[]) {
     if (parts.length) representatives.push(parts[0].excerpt)
   }
 
+  // Links in license headers, issue trackers and examples are not implementations.
+  const vocabulary = new Set<string>()
+  for (const part of chunks) {
+    if (part.kind !== 'code') continue
+    const code = part.excerpt.text.replace(/https?:\/\/[^\s"'<>]+/gi, ' ')
+    for (const word of tokenize(code)) vocabulary.add(word)
+    for (const word of pairs(code)) vocabulary.add(word)
+    for (const word of part.pathWords) vocabulary.add(word)
+  }
+
   // Document frequency counts a section once even if a token occurs in every field.
   const df = new Map<string, number>()
   for (const part of chunks) {
@@ -192,7 +203,7 @@ export function createIndex(files: ProjectFile[]) {
     return collect([...first, ...rest])
   }
 
-  function search(query: string, focus?: Anchor, currentPath?: string, target?: Anchor) {
+  function search(query: string, focus?: Anchor, currentPath?: string, target?: Anchor, rewrite?: SearchTerms) {
     let selection: Excerpt | undefined
     if (focus) {
       const { path, start, end } = focus
@@ -210,6 +221,24 @@ export function createIndex(files: ProjectFile[]) {
     const expanded = concepts.filter(([pattern])=>pattern.test(query)).map(([,names])=>names.split(' '))
     const wantsTest = /测试|用例|断言|\b(?:tests?|spec|assert|fixtures?)\b/i.test(query)
     const wantsDoc = /文档|说明书|\b(?:readme|docs?)\b/i.test(query)
+    const suggested = new Map<string,number>()
+    for (const [position, word] of (rewrite?.terms ?? []).slice(0,12).entries()) {
+      // Keep the original query authoritative. Split unfamiliar generated names once,
+      // and count repeated stems only once even if several synonyms contain them.
+      for (const key of terms(word)) {
+        if (explicit.includes(key)) continue
+        const boost = (key === word.toLowerCase() ? 1.25 : .65) * (1 - position * .035)
+        suggested.set(key, Math.max(boost, suggested.get(key) ?? 0))
+      }
+    }
+    const openContext = currentPath && (!query.trim() || /^(?:它|这里|这个文件|这个类|该文件|这份文件|这些代码|这段|当前文件)/.test(query.trim()))
+    const wantOverview = /^(?:这个|整个|本)?(?:项目|系统|工程)?(?:主要模块如何协作|[的有哪些]*架构|是做什么的|概览|整体结构|有哪些模块|从哪里启动)[？?。]?$/.test(query.trim())
+    const scoped = selection || openContext
+    if (!scoped && wantOverview) return overview()
+    if (!scoped && rewrite && !rewrite.terms.length && !rewrite.anchors.length) return []
+    const anchors = [...new Set((rewrite?.anchors ?? []).map(key=>key.toLowerCase()))]
+    const named = [...query.matchAll(/\b(?:[A-Z][A-Za-z0-9_]{2,}|[a-z]\w*(?:[A-Z_]\w+)+)\b/g)].map(m=>m[0].toLowerCase())
+    const literalSymbol = /\b(?:[a-zA-Z]+[a-z][A-Z]\w*|\w+_\w+)\b/.test(query)
     const ranked: { item: Excerpt; score: number }[] = []
     for (const part of chunks) {
       const { excerpt:item, words, pathWords, definitions, kind } = part
@@ -223,14 +252,35 @@ export function createIndex(files: ProjectFile[]) {
       for (const key of explicit) score += 2 * weight(key)
       for (const key of related) score += (definitions.has(key) ? 2 : .2) * weight(key)
       for (const group of expanded) score += Math.max(...group.map(weight))
+      for (const [key, boost] of suggested) score += boost * weight(key)
       for (const key of chinese) score += .7 * weight(key)
       if (kind === 'docs') score *= wantsDoc ? 2 : .14
       if (kind === 'test') score *= wantsTest ? 2 : .18
       if (score) ranked.push({ item, score })
     }
-    if (!ranked.length && !selection && !currentPath) return overview()
+    // Calibrate against evidence in implementation code, not matches in README links or test fixtures.
+    if (!scoped && !wantsDoc && !wantsTest) {
+      const has = (key:string)=>vocabulary.has(key)
+      const direct = explicit.filter(has).length
+      const anchorHit = anchors.some(has)
+      const support = chinese.filter(has).length
+      const aliases = expanded.filter(group=>group.some(has)).length
+      const hints = [...suggested.keys()].filter(has)
+      const core = rewrite?.terms.slice(0, 5).some(word=>has(word.toLowerCase()))
+      // Reject generic term matches when the question's subject is missing.
+      if (anchors.length && !anchorHit && support < 4 && (!core || hints.length < 4)) return []
+      if (named.length && !named.some(has) && !anchorHit && support < 4) return []
+      if (!literalSymbol && chinese.length > 5 && support < 2 && aliases === 0 && direct <= 1 && named.length &&
+          (!core || hints.length < 2)) return []
+      if (!direct && !anchorHit && hints.length < 3) {
+        if (support === 0 && aliases === 0) return []
+        if (chinese.length > 5 && support / chinese.length < .3 && aliases < 3) return []
+        if (support < 2 && !aliases && chinese.length > 2) return []
+      }
+    }
     ranked.sort((a, b) => b.score - a.score)
-    const hits = ranked.map(hit => hit.item)
+    const best = ranked[0]?.score ?? 0
+    const hits = ranked.filter(hit=>hit.score >= best * .16).map(hit => hit.item)
     // A resolved call or route is stronger evidence than another lexical match.
     if (selection && target) {
       const destination = chunks.find(({excerpt:e}) => e.path === target.path &&
@@ -238,7 +288,7 @@ export function createIndex(files: ProjectFile[]) {
       if (destination) return collect([destination, ...hits.filter(hit => hit !== destination)], selection)
     }
     // Keep a representative from the open file even for a deictic question like “它负责什么？”
-    if (currentPath && !selection) {
+    if (openContext && !selection) {
       const current = hits.find(hit => hit.path === currentPath) ??
         representatives.find(hit => hit.path === currentPath)
       if (current) return collect([current, ...hits.filter(hit => hit !== current)])

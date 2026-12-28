@@ -178,8 +178,7 @@ export function useProject() {
       queued = local || !canAsk.value ? 'local' : 'ask'
       return
     }
-    if (!hits.value.length) return
-    if (!local && canAsk.value) return generate('ask')
+    if (hits.value.length && !local && canAsk.value) return generate('ask')
     turns.value = [...turns.value, {question:question.value.trim(), sources:hits.value,
       focus:selected.value ? {...selected.value} : undefined}]
     question.value = ''

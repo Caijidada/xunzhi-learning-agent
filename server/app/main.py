@@ -15,6 +15,7 @@ from .config import Settings, ROOT
 from .model_routing import role_settings
 from .model_settings import ModelSettings, ModelConfig, ROLES
 from .provider import ModelGateway
+from .project_research import RewriteRequest, SearchTerms, rewrite
 from .project_assist import ProjectRequest, ProjectAnswer, assist
 from .project_interview import InterviewRequest, InterviewQuestion, InterviewReview, interview
 from .usage import Budget, run_identity
@@ -83,6 +84,10 @@ def create_app(settings=None, gateway=None):
     @app.post("/api/projects/assist", response_model=ProjectAnswer)
     async def project_assist(req: ProjectRequest):
         return await assist(req, registry, service.ledger, gateway)
+
+    @app.post("/api/projects/rewrite", response_model=SearchTerms)
+    async def project_rewrite(req: RewriteRequest):
+        return await rewrite(req, registry, service.ledger, gateway)
 
     @app.post("/api/projects/interview", response_model=InterviewQuestion | InterviewReview)
     async def project_interview(req: InterviewRequest):

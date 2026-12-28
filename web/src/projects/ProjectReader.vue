@@ -313,6 +313,7 @@ function keydown(e:KeyboardEvent) {
                 {{turn.question}}
               </div>
               <ProjectExplanation v-if="turn.response" :response="turn.response" :sources="turn.sources" @jump="jump"/>
+              <p v-else-if="!turn.sources.length" class="waiting">没有找到相关源码。试试方法名、业务术语，或选中几行代码再问。</p>
               <div v-else class="matches"><h3>相关源码 · 本地检索</h3>
                 <button v-for="hit in turn.sources" :key="hit.id" @click="jump(hit)">
                   <b>{{hit.path}} · L{{hit.start}}–{{hit.end}}</b>

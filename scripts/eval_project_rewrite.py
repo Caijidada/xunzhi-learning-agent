@@ -20,7 +20,10 @@ class Once(UsageLedger):
         if self.sent:
             raise AppError("评测不重试", "EVAL_ONE_ATTEMPT")
         self.sent = True
-        return await super().request(*args, **kwargs)
+        response = await super().request(*args, **kwargs)
+        if response.status_code == 429:
+            raise AppError("模型限流，停止评测", "MODEL_RATE_LIMIT", 503)
+        return response
 
 
 async def main(split):

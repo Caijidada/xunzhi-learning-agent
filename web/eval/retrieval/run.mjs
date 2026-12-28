@@ -2,7 +2,7 @@
 import './prepare.mjs'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, unlinkSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { scanFolder } from '../../src/projects/scan.ts'
@@ -27,6 +27,18 @@ if (rev !== '9582e4237a2666a4d1d4d9eb62e2a0a6a25432a1') throw Error('Unrecognize
 const {createIndex: oldIndex} = await import(pathToFileURL(baselinePath))
 const lock = join(output, 'sealed.lock')
 if (final && existsSync(lock)) throw Error('Final split already evaluated. See artifacts/retrieval-results/sealed.json')
+if (final) {
+  const hash = createHash('sha256').update(readFileSync(new URL('sealed.json', import.meta.url))).digest('hex')
+  if (hash !== '6ca913bf377ca73149f00989d74c85b9ceb7052e557618b48e3bf94a82d50de8') throw Error('Held-out split changed')
+}
+if (live && args.has('--replay')) throw Error('Use --live or --replay, not both')
+if (final || live) {
+  // Serialize paid requests before any provider call. Never remove the final results lock.
+  const busy = join(output, split + '.running')
+  writeFileSync(busy, String(process.pid), {flag:'wx'})
+  process.on('exit', ()=>unlinkSync(busy))
+  if (final && existsSync(lock)) throw Error('Already evaluated')
+}
 const positive = load(split)
 const negative = final ? [] : load('negatives')
 const cases = [...positive, ...negative]

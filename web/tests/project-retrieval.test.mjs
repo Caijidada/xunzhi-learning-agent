@@ -105,3 +105,23 @@ test('an open file provides context for a short follow-up without forcing a fals
   assert.equal(results[0].path,'web/api.ts')
   verify(results,files)
 })
+
+test('implementation wins over repeated terms in documentation and tests unless explicitly requested', () => {
+  const index = createIndex([
+    { path: 'README.md', text: 'reconcileInvoice '.repeat(30) },
+    { path: 'src/reconcile.spec.ts', text: 'test("reconcileInvoice", () => reconcileInvoice())' },
+    { path: 'billing/invoice.ts', text: 'export function reconcileInvoice() { return ledger.close() }' },
+  ])
+  assert.equal(index.search('reconcileInvoice')[0].path, 'billing/invoice.ts')
+  assert.equal(index.search('reconcileInvoice 的测试用例')[0].path, 'src/reconcile.spec.ts')
+  assert.equal(index.search('README 怎么介绍 reconcileInvoice')[0].path, 'README.md')
+})
+
+test('ranking favors a rare term and keeps method boundaries and exact line offsets', () => {
+  const files = Array.from({length:15}, (_,i)=>({path:'app/log'+i+'.js',text:'event '.repeat(25)}))
+  files.push({path:'app/ledger.js', text:'// event\n'.repeat(32)+'api.reconcile = function () {\n  const checksum = event()\n'+'  close()\n'.repeat(15)+'}'})
+  const hits = createIndex(files).search('checksum event')
+  verify(hits,files)
+  assert.equal(hits[0].path,'app/ledger.js')
+  assert.equal(hits[0].start,33)
+})

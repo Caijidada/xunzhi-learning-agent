@@ -12,17 +12,25 @@ const ignore = new Set(('from import return const async await export let var new
   'public private static void string int final true false null none the and how when what where does ' +
   'for with that why can you explain into call called code file').split(' '))
 
-function terms(text: string, split = true) {
-  const words = new Set<string>()
+function* tokenize(text: string, split = true) {
   for (const [name] of text.matchAll(/[a-zA-Z_][a-zA-Z_0-9]*/g)) {
     const pieces = split && /_|[a-z0-9][A-Z]/.test(name)
       ? name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').split(/[ _]/) : []
     for (const token of [name, ...pieces]) {
       const key = token.toLowerCase()
-      if (key.length > 1 && !ignore.has(key)) words.add(key)
+      if (key.length > 1 && !ignore.has(key)) yield key
     }
   }
-  return words
+}
+
+function terms(text: string, split = true) {
+  return new Set(tokenize(text, split))
+}
+
+// Chinese comments have no space delimiters. Ignore question boilerplate.
+function pairs(text: string) {
+  const normalized = text.replace(/怎么|什么|哪里|如何|是否|为什么|这个|哪个|哪些|项目|代码|会不会|请问|还是|可以|怎样|负责|实现|时候|在哪|为什么|一下|这里|需要|告诉我|的是|里的/g, ' ')
+  return Array.from(normalized.matchAll(/(?=([\u3400-\u9fff]{2}))/g), m=>m[1])
 }
 
 // Lightweight query expansion for common questions about code written in English.
@@ -61,7 +69,9 @@ const concepts: [RegExp, string][] = [
 type Excerpt = Anchor & { text: string }
 type Section = {
   excerpt: Excerpt
-  words: Set<string>
+  words: Map<string, number>
+  length: number
+  kind: ReturnType<typeof fileKind>
   definitions: Set<string>
   pathWords: Set<string>
 }
@@ -76,27 +86,38 @@ function declarations(text: string) {
   return names
 }
 
+function fileKind(path:string) {
+  if (/(?:^|\/)(?:test[s]?|__tests__|e2e|specs?|examples?|fixtures?|mocks?)(?:\/|$)|(?:^|\/)test_|(?:\.test|\.spec|_test|Test|Tests)\.[^.]+$/i.test(path)) return 'test'
+  if (/\.(?:mdx?|rst)$|(?:^|\/)(?:readme|docs)(?:\/|\.|$)/i.test(path)) return 'docs'
+  return 'code'
+}
+
 function sections(file: ProjectFile, lines: string[]) {
   const result: Section[] = []
   const pathWords = terms(file.path)
-  // Split only at line boundaries. Never fabricate a partial line from minified code.
+  const kind = fileKind(file.path)
+  const boundary = /^\s*(?:(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:def|function|class|interface|func)\s+|(?:public|private|protected)\s+.*\(|(?:[\w$.]+)\s*=\s*(?:async\s+)?function\b|(?:export\s+)?const\s+\w+\s*=\s*(?:async\s*)?\([^)]*\)\s*=>|@\w+\.(?:get|put|post|delete|patch)\()/
   for (let i = 0; i < lines.length;) {
     if (lines[i].length > MAX_LENGTH) { i++; continue }
     const start = i++
     let length = lines[start].length
-    let boundary = start
+    let split = start
     while (i < lines.length && i - start < 40 && length + 1 + lines[i].length <= 2400) {
-      // Prefer to keep small functions together instead of cutting off their bodies.
-      if (/^\s*(?:export\s+)?(?:async\s+)?(?:def |class |function |public |private |protected |@\w+\.)/.test(lines[i]))
-        boundary = i
+      if (boundary.test(lines[i]) && !lines[i-1].trimStart().startsWith('@')) split = i
       length += 1 + lines[i++].length
     }
-    if (i < lines.length && boundary - start >= (i - start) / 2) i = boundary
+    if (i < lines.length && split - start >= 8) i = split
     const text = lines.slice(start, i).join('\n')
     if (!text.trim()) continue
+    const words = new Map<string,number>()
+    let size = 0
+    for (const token of [...tokenize(text), ...pairs(text)]) {
+      words.set(token, (words.get(token) ?? 0) + 1)
+      size++
+    }
     result.push({
       excerpt: { path: file.path, start: start + 1, end: i, text },
-      words: terms(text), definitions: declarations(text), pathWords,
+      words, length:size, definitions: declarations(text), pathWords, kind,
     })
   }
   return result
@@ -147,6 +168,15 @@ export function createIndex(files: ProjectFile[]) {
     if (parts.length) representatives.push(parts[0].excerpt)
   }
 
+  // Document frequency counts a section once even if a token occurs in every field.
+  const df = new Map<string, number>()
+  for (const part of chunks) {
+    for (const key of new Set([...part.words.keys(), ...part.pathWords]))
+      df.set(key, (df.get(key) ?? 0) + 1)
+  }
+  const average = chunks.reduce((total,p)=>total+p.length, 0) / chunks.length || 1
+  const idf = (key:string) => Math.log(1 + (chunks.length - (df.get(key) ?? 0) + .5) / ((df.get(key) ?? 0) + .5))
+
   function overview() {
     // Include the best candidate from each directory before repeating a directory.
     const ranked = representatives.map(item => ({ item, score: priority(item.path) }))
@@ -174,35 +204,28 @@ export function createIndex(files: ProjectFile[]) {
       if (text.length > MAX_LENGTH) throw new RangeError('选区超过 4000 字符，请缩小范围')
       selection = { path, start, end, text }
     }
-    const explicit = terms(query, false)
-    const related = terms(selection?.text ?? '', false)
-    const expanded: string[][] = []
-    for (const [pattern, names] of concepts) {
-      if (pattern.test(query)) expanded.push(names.split(' '))
-    }
-    // Bound substring scans even when the question contains pasted paragraphs.
-    const chinese = new Set(Array.from(query.matchAll(/(?=([\u3400-\u9fff]{2}))/g), m => m[1]).slice(0, 48))
+    const explicit = [...terms(query, false)].slice(0,48)
+    const related = [...terms(selection?.text ?? '', false)].slice(0,80)
+    const chinese = [...new Set(pairs(query))].slice(0,48)
+    const expanded = concepts.filter(([pattern])=>pattern.test(query)).map(([,names])=>names.split(' '))
+    const wantsTest = /测试|用例|断言|\b(?:tests?|spec|assert|fixtures?)\b/i.test(query)
+    const wantsDoc = /文档|说明书|\b(?:readme|docs?)\b/i.test(query)
     const ranked: { item: Excerpt; score: number }[] = []
-    for (const { excerpt: item, words, pathWords, definitions } of chunks) {
+    for (const part of chunks) {
+      const { excerpt:item, words, pathWords, definitions, kind } = part
+      const norm = 1.2 * (.25 + .75 * part.length / average)
+      const weight = (key:string) => {
+        const tf = words.get(key) ?? 0
+        if (!tf && !pathWords.has(key)) return 0
+        return idf(key) * (tf * 2.2 / (tf + norm) + (pathWords.has(key) ? .45 : 0) + (definitions.has(key) ? .85 : 0))
+      }
       let score = 0
-      if (selection && item.path === selection.path && item.start <= selection.end && item.end >= selection.start) score += 20
-      for (const key of explicit) {
-        if (definitions.has(key)) score += 35
-        if (words.has(key)) score += 15
-        if (pathWords.has(key)) score += 10
-      }
-      for (const key of related) {
-        if (definitions.has(key)) score += 20
-        if (words.has(key)) score += 3
-      }
-      for (const group of expanded) {
-        // A file with several aliases for one idea should not outrank a better
-        // match for two distinct parts of the question.
-        if (group.some(key => definitions.has(key))) score += 11
-        else if (group.some(key => words.has(key))) score += 6
-        else if (group.some(key => pathWords.has(key))) score += 3
-      }
-      for (const pair of chinese) if (item.text.includes(pair)) score += 2
+      for (const key of explicit) score += 2 * weight(key)
+      for (const key of related) score += (definitions.has(key) ? 2 : .2) * weight(key)
+      for (const group of expanded) score += Math.max(...group.map(weight))
+      for (const key of chinese) score += .7 * weight(key)
+      if (kind === 'docs') score *= wantsDoc ? 2 : .14
+      if (kind === 'test') score *= wantsTest ? 2 : .18
       if (score) ranked.push({ item, score })
     }
     if (!ranked.length && !selection && !currentPath) return overview()
